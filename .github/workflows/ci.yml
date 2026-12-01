@@ -10,8 +10,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  test:
-    name: Tests & Quality Controls
+  backend:
+    name: Backend (fmt, clippy, test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,10 +30,110 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy (-D warnings)
-        run: cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Run Tests
-        run: cargo test --workspace --exclude sw-gui --verbose
+        run: cargo test --workspace --verbose
+
+  coverage:
+    name: Production Coverage (>= 90%)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain with llvm-tools
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@cargo-llvm-cov
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Measure and enforce production coverage
+        run: |
+          set -o pipefail
+          python3 ./scripts/coverage-production.py | tee coverage.log
+
+      - name: Publish coverage summary
+        if: always()
+        run: |
+          if [ -f coverage.log ]; then
+            echo "## Production Coverage" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat coverage.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  audit:
+    name: Security Audit (cargo-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+
+      - name: Run cargo audit
+        run: cargo audit
+
+  size:
+    name: File Size Gate (<= 800 lines)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check production file sizes
+        run: ./scripts/check-file-size.sh
+
+  gui:
+    name: GUI (ts-rs, Svelte check/test/build, Tauri check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: crates/sw-gui/pnpm-lock.yaml
+
+      - name: Verify generated TypeScript DTOs
+        run: ./scripts/check-generated-types.sh
+
+      - name: Install GUI dependencies
+        run: pnpm --dir crates/sw-gui install --frozen-lockfile
+
+      - name: Svelte check
+        run: pnpm --dir crates/sw-gui check
+
+      - name: GUI unit tests
+        run: pnpm --dir crates/sw-gui test
+
+      - name: GUI build
+        run: pnpm --dir crates/sw-gui build
+
+      - name: Tauri Rust check
+        run: cargo check --manifest-path crates/sw-gui/src-tauri/Cargo.toml --locked
 
   fuzz:
     name: Fuzzing (5 min per target)

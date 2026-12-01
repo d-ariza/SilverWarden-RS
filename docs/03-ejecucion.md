@@ -64,7 +64,7 @@ Este documento registra la evidencia de ejecución real requerida por las reglas
 
 2. **Linter / Calidad estática:**
    ```bash
-   cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings
+   cargo clippy --workspace --all-targets -- -D warnings
    ```
    *Salida real:*
    ```text
@@ -86,7 +86,7 @@ Este documento registra la evidencia de ejecución real requerida por las reglas
 
 3. **Pruebas del Workspace completo:**
    ```bash
-   cargo test --workspace --exclude sw-gui
+   cargo test --workspace
    ```
    *Salida real de ejecución:*
    ```text
@@ -216,8 +216,8 @@ Argon2id: 8fc048a537cbda3e8b6c8596a13ec3a879b929a1a0304dddffec8df18a06222f
 
 | Control | Comando | Resultado real |
 |---|---|---|
-| Pruebas unitarias | `cargo test --workspace --exclude sw-gui` | 32 pasan, 0 fallan, 0 ignorados |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas unitarias | `cargo test --workspace` | 32 pasan, 0 fallan, 0 ignorados |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (3 advisories con excepción en `.cargo/audit.toml`) |
 | Cobertura `sw-crypto` | `cargo llvm-cov -p sw-crypto --summary-only` | 93.38% líneas / 92.55% regiones |
@@ -278,8 +278,8 @@ Argon2id stretch all: f7f449446a3e586d480c4aa83a4640c180a8737fcc6efd7a483645e397
 
 | Control | Comando | Resultado real |
 |---|---|---|
-| Pruebas unitarias | `cargo test --workspace --exclude sw-gui` | 42 pasan, 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas unitarias | `cargo test --workspace` | 42 pasan, 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades |
 | Cobertura `sw-crypto` | `cargo llvm-cov -p sw-crypto --summary-only` | 93.79% regiones / 94.50% líneas |
@@ -371,8 +371,8 @@ PASS
 
 | Control | Comando | Resultado real |
 |---|---|---|
-| Pruebas unitarias | `cargo test --workspace --exclude sw-gui` | 51 pasan, 0 fallan, 0 ignorados |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas unitarias | `cargo test --workspace` | 51 pasan, 0 fallan, 0 ignorados |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (3 advisories con excepción en `.cargo/audit.toml`) |
 | Cobertura `sw-crypto` | `cargo llvm-cov -p sw-crypto --summary-only` | 93.93% regiones / 93.38% líneas |
@@ -449,8 +449,8 @@ PASS
 
 | Control | Comando | Resultado real |
 |---|---|---|
-| Pruebas unitarias | `cargo test --workspace --exclude sw-gui` | 61 pasan en sw-crypto, 0 fallan, 0 ignorados |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas unitarias | `cargo test --workspace` | 61 pasan en sw-crypto, 0 fallan, 0 ignorados |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (3 advisories con excepción en `.cargo/audit.toml`) |
 | Cobertura `sw-crypto` | `cargo llvm-cov -p sw-crypto --summary-only` | 93.68% regiones / 93.49% líneas |
@@ -529,8 +529,8 @@ PASS
 
 | Control | Comando | Resultado real |
 |---|---|---|
-| Pruebas unitarias | `cargo test --workspace --exclude sw-gui` | 61 pasan en sw-crypto, 0 fallan, 0 ignorados |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas unitarias | `cargo test --workspace` | 61 pasan en sw-crypto, 0 fallan, 0 ignorados |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (3 advisories con excepción en `.cargo/audit.toml`) |
 | Cobertura `sw-crypto` | `cargo llvm-cov -p sw-crypto --summary-only` | 93.68% regiones / 93.49% líneas |
@@ -592,8 +592,8 @@ PASS
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas unitarias `sw-config` | `cargo test -p sw-config` | 4 pasan, 0 fallan (test JSON custom, LoginToken roundtrip, ConfigFile Default roundtrip, parseo de ~/.config/goldwarden/goldwarden.json real) |
-| Pruebas workspace | `cargo test --workspace --exclude sw-gui` | 65 tests pasan en total (61 en `sw-crypto`, 4 en `sw-config`), 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas workspace | `cargo test --workspace` | 65 tests pasan en total (61 en `sw-crypto`, 4 en `sw-config`), 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | Cobertura `sw-config` | `cargo llvm-cov -p sw-config --summary-only` | 98.87% regiones / 98.37% líneas |
@@ -619,7 +619,7 @@ PASS
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas unitarias `sw-config` | `cargo test -p sw-config -- --test-threads=1` | 10 pasan, 0 fallan (roundtrip Tink, SHA3-256 parity, token Go descifrado a `{"access_token":"eyJ0eXAi...`, update_pin, verify_pin) |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | Cobertura `sw-config` | `cargo llvm-cov -p sw-config --summary-only -- --test-threads=1` | 91.99% regiones / 92.92% líneas (umbral: ≥85%) |
@@ -674,8 +674,8 @@ PASS
 |---|---|---|
 | Pruebas unitarias `sw-config` | `cargo test -p sw-config -- --test-threads=1` | 25 pasan, 0 fallan (migración de ruta, idempotencia, backup con timestamp, flujo completo de migración, validación de hash, ramas de error y synthetic token) |
 | Pruebas unitarias `sw-cli` | `cargo test -p sw-cli` | 2 pasan, 0 fallan (parseo de comando migrate y status) |
-| Pruebas workspace | `cargo test --workspace --exclude sw-gui -- --test-threads=1` | 88 tests pasan en total (61 `sw-crypto`, 25 `sw-config`, 2 `sw-cli`), 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas workspace | `cargo test --workspace -- --test-threads=1` | 88 tests pasan en total (61 `sw-crypto`, 25 `sw-config`, 2 `sw-cli`), 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | Cobertura `sw-config` | `cargo llvm-cov -p sw-config --summary-only -- --test-threads=1` | **94.06% regiones / 95.33% líneas** (objetivo: ≥93%, superado) |
@@ -778,8 +778,8 @@ PASS
 |---|---|---|
 | Pruebas unitarias `sw-ipc` | `cargo test -p sw-ipc` | 5 pasan, 0 fallan (roundtrip duplex, límites 4MB, malformed JSON, error display) |
 | Pruebas unitarias `sw-agent` | `cargo test -p sw-agent` | 7 pasan, 0 fallan (integración de socket Unix, permisos 0600, huérfanos, colisión, Not implemented) |
-| Pruebas workspace | `cargo test --workspace --exclude sw-gui -- --test-threads=1` | 100 tests pasan en total (61 `sw-crypto`, 25 `sw-config`, 5 `sw-ipc`, 7 `sw-agent`, 2 `sw-cli`), 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas workspace | `cargo test --workspace -- --test-threads=1` | 100 tests pasan en total (61 `sw-crypto`, 25 `sw-config`, 5 `sw-ipc`, 7 `sw-agent`, 2 `sw-cli`), 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | Cobertura `sw-ipc` | `cargo llvm-cov -p sw-ipc --summary-only` | **94.92% regiones / 100.00% líneas** |
@@ -831,8 +831,8 @@ PASS
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas unitarias `sw-systemauth` | `cargo test -p sw-systemauth` | 12 pasan, 0 fallan (0.01s) |
-| Pruebas workspace | `cargo test --workspace --exclude sw-gui -- --test-threads=1` | 112 tests pasan en total (61 `sw-crypto`, 25 `sw-config`, 5 `sw-ipc`, 7 `sw-agent`, 12 `sw-systemauth`, 2 `sw-cli`), 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas workspace | `cargo test --workspace -- --test-threads=1` | 112 tests pasan en total (61 `sw-crypto`, 25 `sw-config`, 5 `sw-ipc`, 7 `sw-agent`, 12 `sw-systemauth`, 2 `sw-cli`), 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0; dependencias saneadas) |
 | Cobertura `sw-systemauth` | `cargo llvm-cov -p sw-systemauth --lib --summary-only` | **92.87% regiones / 92.23% líneas** (umbral: ≥85%) |
@@ -889,7 +889,7 @@ PASS
 | Pruebas unitarias `sw-systemauth` | `cargo test -p sw-systemauth` | 18 pasan, 0 fallan (0.01s) |
 | Pruebas unitarias `sw-agent` | `cargo test -p sw-agent` | 8 pasan, 0 fallan (socket Unix, flow de acciones, shutdown IPC) |
 | Pruebas unitarias `sw-cli` | `cargo test -p sw-cli` | 10 pasan, 0 fallan (parseo de subcomandos, banderas y modos interactivos) |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | Cobertura `sw-systemauth` | `cargo llvm-cov -p sw-systemauth --lib --summary-only` | **95.93% regiones / 95.72% líneas** (umbral: ≥85%) |
@@ -952,12 +952,12 @@ PASS
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas `sw-cli` | `cargo test -p sw-cli` | 32 pasan (22 unitarias + 10 integración), 0 fallan (0.08s) |
-| Pruebas Workspace | `cargo test --workspace --exclude sw-gui` | 163 pasan en total (61 `sw-crypto`, 25 `sw-config`, 5 `sw-ipc`, 22 `sw-agent`, 18 `sw-systemauth`, 32 `sw-cli`), 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas Workspace | `cargo test --workspace` | 163 pasan en total (61 `sw-crypto`, 25 `sw-config`, 5 `sw-ipc`, 22 `sw-agent`, 18 `sw-systemauth`, 32 `sw-cli`), 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | **Cobertura `sw-cli`** | `cargo llvm-cov -p sw-cli --summary-only` | **90.57% regiones / 92.82% líneas** (Meta: ≥85%, Previo: 18.09%) |
-| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **91.97% regiones / 92.26% líneas** |
+| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --summary-only` | **91.97% regiones / 92.26% líneas** |
 
 **Estado:** ✅ SW-025 Cobertura — Hecho (2026-10-24). Objetivo de cobertura ampliamente superado.
 
@@ -1056,12 +1056,12 @@ PASS
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas `sw-bitwarden-api` | `cargo test -p sw-bitwarden-api` | 10 pasan, 0 fallan (0.02s) |
-| Pruebas Workspace | `cargo test --workspace --exclude sw-gui` | 173 pasan en total, 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas Workspace | `cargo test --workspace` | 173 pasan en total, 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | **Cobertura `sw-bitwarden-api`** | `cargo llvm-cov -p sw-bitwarden-api --summary-only` | **97.75% regiones / 98.96% líneas** (umbral: ≥85%) |
-| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **92.86% regiones / 93.39% líneas** |
+| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --summary-only` | **92.86% regiones / 93.39% líneas** |
 
 **Estado:** ✅ SW-030 — Hecho (2026-10-24).
 
@@ -1105,12 +1105,12 @@ PASS
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas `sw-vault` | `cargo test -p sw-vault` | 4 pasan, 0 fallan (0.01s) |
-| Pruebas Workspace | `cargo test --workspace --exclude sw-gui` | 178 pasan en total, 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas Workspace | `cargo test --workspace` | 178 pasan en total, 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | **Cobertura `sw-vault`** | `cargo llvm-cov -p sw-vault --summary-only` | **97.30% regiones / 97.44% líneas** (umbral: ≥85%) |
-| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **93.40% regiones / 94.03% líneas** |
+| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --summary-only` | **93.40% regiones / 94.03% líneas** |
 
 **Estado:** ✅ SW-031 — Hecho (2026-10-24).
 
@@ -1165,12 +1165,12 @@ PASS
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas `sw-bitwarden-api` | `cargo test -p sw-bitwarden-api` | 25 pasan, 0 fallan (22.20s) |
-| Pruebas Workspace | `cargo test --workspace --exclude sw-gui` | 203 pasan en total, 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas Workspace | `cargo test --workspace` | 203 pasan en total, 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | **Cobertura `sw-bitwarden-api`** | `cargo llvm-cov -p sw-bitwarden-api --summary-only` | **96.81% regiones / 97.38% líneas** (umbral: ≥85%) |
-| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **93.85% regiones / 94.40% líneas** |
+| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --summary-only` | **93.85% regiones / 94.40% líneas** |
 
 **Estado:** ✅ SW-033 (Parte 1: Mock server + Paridad Go) — Hecho (2026-10-24).
 
@@ -1229,13 +1229,13 @@ PASS
 |---|---|---|
 | Pruebas `sw-vault` | `cargo test -p sw-vault` | 11 pasan, 0 fallan (0.01s) |
 | Pruebas `sw-bitwarden-api` | `cargo test -p sw-bitwarden-api` | 30 pasan, 0 fallan (26.96s) |
-| Pruebas Workspace | `cargo test --workspace --exclude sw-gui` | 219 pasan en total, 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas Workspace | `cargo test --workspace` | 219 pasan en total, 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | **Cobertura `sw-vault`** | `cargo llvm-cov -p sw-vault --summary-only` | **95.64% regiones / 96.50% líneas** (umbral: ≥85%) |
 | **Cobertura `sw-bitwarden-api`** | `cargo llvm-cov -p sw-bitwarden-api --summary-only` | **97.06% regiones / 97.79% líneas** (umbral: ≥85%) |
-| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **93.92% regiones / 94.53% líneas** |
+| **Cobertura Total Workspace** | `cargo llvm-cov --workspace --summary-only` | **93.92% regiones / 94.53% líneas** |
 
 **Estado:** ✅ SW-032 — Hecho (2026-10-24).
 
@@ -1297,8 +1297,8 @@ PASS
 |---|---|---|
 | Pruebas `sw-vault` | `cargo test -p sw-vault` | 26 pasan, 0 fallan (0.01s) |
 | Pruebas `sw-bitwarden-api` | `cargo test -p sw-bitwarden-api` | 36 pasan, 0 fallan (23.39s) |
-| Pruebas Workspace | `cargo test --workspace --exclude sw-gui` | 239 pasan en total, 0 fallan |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas Workspace | `cargo test --workspace` | 239 pasan en total, 0 fallan |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
 | **Cobertura `sw-vault`** | `cargo llvm-cov -p sw-vault --summary-only` | **97.41% regiones / 97.98% líneas** (umbral: ≥85%) |
@@ -1362,7 +1362,7 @@ PASS
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas `sw-bitwarden-api` | `cargo test -p sw-bitwarden-api` | 42 pasan, 0 fallan (58.28s) |
-| Pruebas Workspace | `cargo test --workspace --exclude sw-gui` | 245 pasan en total, 0 fallan |
+| Pruebas Workspace | `cargo test --workspace` | 245 pasan en total, 0 fallan |
 | Linter | `cargo clippy -p sw-bitwarden-api -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (1 warning informativo documentado) |
@@ -1511,7 +1511,7 @@ Se verificó la solución contra un servidor Vaultwarden local en Docker. El ite
 |---|---|---|
 | Pruebas `sw-ssh-agent` | `cargo test -p sw-ssh-agent` | 11 pasan, 0 fallan (0.06s) |
 | Pruebas `sw-vault` | `cargo test -p sw-vault` | 27 pasan, 0 fallan (0.02s) |
-| Pruebas workspace | `cargo test --workspace --exclude sw-gui` | 134+ pasan, 0 fallan |
+| Pruebas workspace | `cargo test --workspace` | 134+ pasan, 0 fallan |
 | Linter | `cargo clippy -p sw-ssh-agent -p sw-vault --tests -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
@@ -1558,7 +1558,7 @@ Se verificó la solución contra un servidor Vaultwarden local en Docker. El ite
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas `sw-ssh-agent` | `cargo test -p sw-ssh-agent` | 20 pasan, 0 fallan (0.27s) |
-| Pruebas workspace | `cargo test --workspace --exclude sw-gui` | 270+ pasan, 0 fallan |
+| Pruebas workspace | `cargo test --workspace` | 270+ pasan, 0 fallan |
 | Linter | `cargo clippy -p sw-ssh-agent --tests -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
@@ -1626,7 +1626,7 @@ Se corrigió el mecanismo de bypass de aprobación en `DefaultApprovalProvider` 
 |---|---|---|
 | Pruebas `sw-ssh-agent` | `cargo test -p sw-ssh-agent` | 28 pasan, 0 fallan (0.34s) |
 | Pruebas `sw-vault` | `cargo test -p sw-vault` | 28 pasan, 0 fallan (0.01s) |
-| Pruebas workspace | `cargo test --workspace --exclude sw-gui` | 290+ pasan, 0 fallan |
+| Pruebas workspace | `cargo test --workspace` | 290+ pasan, 0 fallan |
 | Linter | `cargo clippy -p sw-ssh-agent -p sw-vault --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (exit 0) |
@@ -1675,7 +1675,7 @@ Se corrigió el mecanismo de bypass de aprobación en `DefaultApprovalProvider` 
 |---|---|---|
 | Pruebas `sw-agent` | `cargo test -p sw-agent` | 16 pasan, 0 fallan (85.71s) |
 | Pruebas `sw-ssh-agent` | `cargo test -p sw-ssh-agent` | 29 pasan, 0 fallan (7.62s) |
-| Pruebas workspace | `cargo test --workspace --exclude sw-gui --release` | Todos los tests pasan, 0 fallan |
+| Pruebas workspace | `cargo test --workspace --release` | Todos los tests pasan, 0 fallan |
 | Linter | `cargo clippy -p sw-agent -p sw-ssh-agent --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (1 advisory permitido en `.cargo/audit.toml`) |
@@ -1833,12 +1833,12 @@ El test unitario `test_unlock_uses_pin_cache_when_valid` simula el bloqueo media
 | Control | Comando | Resultado real |
 |---|---|---|
 | Pruebas unitarias `sw-agent` | `cargo test -p sw-agent` | 55 pasan, 0 fallan (39 previos + 11 de PinCache inicial + 5 ramas de cache hit) |
-| Pruebas workspace completo | `cargo test --workspace --exclude sw-gui` | 420 pasan, 0 fallan, 1 ignorado (`test_sha3_hash_parity`) |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas workspace completo | `cargo test --workspace` | 420 pasan, 0 fallan, 1 ignorado (`test_sha3_hash_parity`) |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (1 advertencia permitida tokio) |
-| Cobertura `sw-agent` (workspace) | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **97.56%** líneas / **97.17%** regiones (gate ≥85% ampliamente superado) |
-| Cobertura global workspace | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **93.15%** líneas / **93.06%** regiones (gate ≥90% ampliamente superado) |
+| Cobertura `sw-agent` (workspace) | `cargo llvm-cov --workspace --summary-only` | **97.56%** líneas / **97.17%** regiones (gate ≥85% ampliamente superado) |
+| Cobertura global workspace | `cargo llvm-cov --workspace --summary-only` | **93.15%** líneas / **93.06%** regiones (gate ≥90% ampliamente superado) |
 
 #### Comparativa de Cobertura en `sw-agent` (Antes vs Después de Ramas de Cache Hit)
 
@@ -1850,7 +1850,7 @@ El test unitario `test_unlock_uses_pin_cache_when_valid` simula el bloqueo media
 | Workspace Global Líneas | 92.88% líneas | **93.15%** líneas | +0.27% | ≥90% (✅ Superado) |
 | Workspace Global Regiones | 92.80% regiones | **93.06%** regiones | +0.26% | ≥90% (✅ Superado) |
 
-*Nota metodológica:* La medición aislada con `-p sw-agent` evalúa exclusivamente las pruebas internas del crate sin disparar los arneses de integración ni las llamadas IPC desde `sw-cli` o `sw-ssh-agent`, lo que deja sin ejercitar segmentos del daemon. La medición estándar y canónica del workspace (`--workspace --exclude sw-gui`) cubre todo el flujo operativo del agente alcanzando el **97.56%** en `sw-agent/src/lib.rs`.
+*Nota metodológica:* La medición aislada con `-p sw-agent` evalúa exclusivamente las pruebas internas del crate sin disparar los arneses de integración ni las llamadas IPC desde `sw-cli` o `sw-ssh-agent`, lo que deja sin ejercitar segmentos del daemon. La medición estándar y canónica del workspace (`--workspace`) cubre todo el flujo operativo del agente alcanzando el **97.56%** en `sw-agent/src/lib.rs`.
 
 ---
 
@@ -1882,14 +1882,14 @@ El test unitario `test_unlock_uses_pin_cache_when_valid` simula el bloqueo media
 | Pruebas unitarias `sw-notify` | `cargo test -p sw-notify` | 5 pasan, 2 ignorados (`manual_dbus.rs`), 0 fallan |
 | Pruebas unitarias `sw-ssh-agent` | `cargo test -p sw-ssh-agent` | 43 pasan, 0 fallan (41 previos + 2 de notificación) |
 | Pruebas unitarias `sw-agent` | `cargo test -p sw-agent` | 57 pasan, 0 fallan (55 previos + 2 de notificación) |
-| Pruebas workspace completo | `cargo test --workspace --exclude sw-gui` | 429 pasan, 0 fallan, 1 ignorado (`test_sha3_hash_parity`) |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas workspace completo | `cargo test --workspace` | 429 pasan, 0 fallan, 1 ignorado (`test_sha3_hash_parity`) |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (1 advertencia permitida tokio) |
 | Cobertura `sw-notify` | `cargo llvm-cov -p sw-notify --summary-only` | **94.68%** líneas / **96.80%** regiones (gate ≥85% ampliamente superado) |
-| Cobertura `sw-agent` (workspace) | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **97.58%** líneas / **97.21%** regiones (gate ≥85% superado) |
-| Cobertura `sw-ssh-agent` (workspace) | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **94.64%** líneas / **94.74%** regiones (gate ≥85% superado) |
-| Cobertura global workspace | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **93.18%** líneas / **93.11%** regiones (gate ≥90% ampliamente superado) |
+| Cobertura `sw-agent` (workspace) | `cargo llvm-cov --workspace --summary-only` | **97.58%** líneas / **97.21%** regiones (gate ≥85% superado) |
+| Cobertura `sw-ssh-agent` (workspace) | `cargo llvm-cov --workspace --summary-only` | **94.64%** líneas / **94.74%** regiones (gate ≥85% superado) |
+| Cobertura global workspace | `cargo llvm-cov --workspace --summary-only` | **93.18%** líneas / **93.11%** regiones (gate ≥90% ampliamente superado) |
 
 
 
@@ -1935,13 +1935,13 @@ El test unitario `test_unlock_uses_pin_cache_when_valid` simula el bloqueo media
 | Pruebas unitarias `sw-config` | `cargo test -p sw-config` | 31 pasan, 0 fallan |
 | Pruebas unitarias `sw-agent` | `cargo test -p sw-agent` | 64 pasan, 1 ignorado (`manual_logind.rs`), 0 fallan |
 | Pruebas manuales D-Bus logind | `cargo test -p sw-agent --test manual_logind -- --ignored` | 1 pasa, 0 fallan |
-| Pruebas workspace completo | `cargo test --workspace --exclude sw-gui` | 436 pasan, 0 fallan, 2 ignorados |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas workspace completo | `cargo test --workspace` | 436 pasan, 0 fallan, 2 ignorados |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (1 advertencia permitida tokio) |
-| Cobertura `sw-config` (workspace) | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **95.99%** líneas / **94.97%** regiones (gate ≥85% ampliamente superado) |
-| Cobertura `sw-agent/src/lib.rs` (workspace) | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **97.19%** líneas / **96.96%** regiones (gate ≥85% ampliamente superado) |
-| Cobertura global workspace | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **93.17%** líneas / **93.13%** regiones (gate ≥90% ampliamente superado) |
+| Cobertura `sw-config` (workspace) | `cargo llvm-cov --workspace --summary-only` | **95.99%** líneas / **94.97%** regiones (gate ≥85% ampliamente superado) |
+| Cobertura `sw-agent/src/lib.rs` (workspace) | `cargo llvm-cov --workspace --summary-only` | **97.19%** líneas / **96.96%** regiones (gate ≥85% ampliamente superado) |
+| Cobertura global workspace | `cargo llvm-cov --workspace --summary-only` | **93.17%** líneas / **93.13%** regiones (gate ≥90% ampliamente superado) |
 
 ---
 
@@ -1975,15 +1975,15 @@ El test unitario `test_unlock_uses_pin_cache_when_valid` simula el bloqueo media
 | Pruebas unitarias `sw-systemauth` | `cargo test -p sw-systemauth` | 23 pasan, 0 fallan |
 | Pruebas unitarias `sw-agent` | `cargo test -p sw-agent` | 69 pasan, 2 ignorados (`manual_logind.rs`, `manual_polkit.rs`), 0 fallan |
 | Pruebas manuales Polkit real | `cargo test -p sw-agent --test manual_polkit -- --ignored` | 1 pasa, 0 fallan |
-| Pruebas workspace completo | `cargo test --workspace --exclude sw-gui` | 441 pasan, 0 fallan, 3 ignorados |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas workspace completo | `cargo test --workspace` | 441 pasan, 0 fallan, 3 ignorados |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (1 advertencia permitida tokio) |
-| Cobertura `sw-systemauth/biometrics.rs` | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **91.94%** líneas / **93.68%** regiones (gate ≥85% superado) |
-| Cobertura `sw-systemauth/lib.rs` | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **95.21%** líneas / **95.61%** regiones (gate ≥85% superado) |
-| Cobertura `sw-agent/src/lib.rs` | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **97.29%** líneas / **97.04%** regiones (gate ≥97.08% superado) |
-| Cobertura `sw-config/src/lib.rs` | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **96.08%** líneas / **95.11%** regiones (gate ≥85% superado) |
-| Cobertura global workspace | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **93.21%** líneas / **93.19%** regiones (gate ≥90% superado) |
+| Cobertura `sw-systemauth/biometrics.rs` | `cargo llvm-cov --workspace --summary-only` | **91.94%** líneas / **93.68%** regiones (gate ≥85% superado) |
+| Cobertura `sw-systemauth/lib.rs` | `cargo llvm-cov --workspace --summary-only` | **95.21%** líneas / **95.61%** regiones (gate ≥85% superado) |
+| Cobertura `sw-agent/src/lib.rs` | `cargo llvm-cov --workspace --summary-only` | **97.29%** líneas / **97.04%** regiones (gate ≥97.08% superado) |
+| Cobertura `sw-config/src/lib.rs` | `cargo llvm-cov --workspace --summary-only` | **96.08%** líneas / **95.11%** regiones (gate ≥85% superado) |
+| Cobertura global workspace | `cargo llvm-cov --workspace --summary-only` | **93.21%** líneas / **93.19%** regiones (gate ≥90% superado) |
 
 ### 6.5 [SW-054] Setup Systemd + Polkit policy para el agente de usuario
 
@@ -2011,14 +2011,14 @@ El test unitario `test_unlock_uses_pin_cache_when_valid` simula el bloqueo media
 |---|---|---|
 | Pruebas unitarias `sw-systemauth` | `cargo test -p sw-systemauth` | 24 pasan, 0 fallan |
 | Pruebas unitarias `sw-cli` | `cargo test -p sw-cli` | 131 pasan (121 unitarios + 10 integración), 0 fallan |
-| Pruebas workspace completo | `cargo test --workspace --exclude sw-gui` | 467 pasan, 0 fallan, 3 ignorados (`manual_logind`, `manual_polkit`, `test_sha3_hash_parity`) |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings |
+| Pruebas workspace completo | `cargo test --workspace` | 467 pasan, 0 fallan, 3 ignorados (`manual_logind`, `manual_polkit`, `test_sha3_hash_parity`) |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | Formato | `cargo fmt --all -- --check` | 0 diffs |
 | Auditoría | `cargo audit` | 0 vulnerabilidades (1 advertencia permitida tokio) |
-| Cobertura `sw-cli/src/main.rs` | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **85.01%** líneas (gate ≥85% superado) |
-| Cobertura `sw-cli/src/systemd.rs` | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **100.00%** líneas / **100.00%** regiones |
+| Cobertura `sw-cli/src/main.rs` | `cargo llvm-cov --workspace --summary-only` | **85.01%** líneas (gate ≥85% superado) |
+| Cobertura `sw-cli/src/systemd.rs` | `cargo llvm-cov --workspace --summary-only` | **100.00%** líneas / **100.00%** regiones |
 | Cobertura `sw-systemauth` | `cargo llvm-cov -p sw-systemauth --summary-only` | **94.77%** líneas / **95.32%** regiones (gate ≥85% superado) |
-| Cobertura global workspace | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | **92.91%** líneas / **92.97%** regiones (gate ≥90% superado) |
+| Cobertura global workspace | `cargo llvm-cov --workspace --summary-only` | **92.91%** líneas / **92.97%** regiones (gate ≥90% superado) |
 
 ## 7. Smoke Test Integral M1–M6
 

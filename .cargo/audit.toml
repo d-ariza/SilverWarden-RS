@@ -1,28 +1,36 @@
 [advisories]
 ignore = [
-    # Marvin Attack (RUSTSEC-2023-0071): timing sidechannel in rsa crate.
-    # Excepción aprobada y documentada: rsa es la única implementación madura en Rust para
-    # RSA-OAEP-SHA1 (necesaria para descifrar el encKey legacy de Bitwarden en SW-006).
-    # Su uso es local, confinado a descifrar encKey una única vez por sesión con datos propios en memoria,
-    # no expuesto a medición remota de timing por atacantes de red.
+    # Marvin Attack (RUSTSEC-2023-0071): timing sidechannel en crate `rsa`.
+    # Motivo: única implementación madura en Rust para RSA-OAEP-SHA1 (requerida para
+    # descifrar el `encKey` legacy de Bitwarden en SW-006). Uso estrictamente local
+    # en memoria al descifrar `encKey` una vez por sesión, sin exposición de timing remoto.
+    # Fecha: 2026-11-15
     "RUSTSEC-2023-0071",
 
-    # proc-macro-error unmaintained (RUSTSEC-2024-0370): dependencia transitiva de build de Tauri, fuera del MVP CLI
+    # `proc-macro-error` unmaintained (RUSTSEC-2024-0370):
+    # Motivo: dependencia transitiva de build de Tauri v2 (`tauri-macros` / ecosistema),
+    # sin ejecución en runtime ni versión parcheada publicada para la rama actual.
+    # Fecha: 2026-11-15
     "RUSTSEC-2024-0370",
 
-    # glib unsound (RUSTSEC-2024-0429): dependencia transitiva de Tauri/GTK, excluida del MVP CLI
+    # `glib` unsoundness (RUSTSEC-2024-0429):
+    # Motivo: dependencia transitiva de Tauri/GTK en Linux (`sw-gui`), fuera del
+    # workspace del CLI/daemon y sin actualización compatible disponible en `gtk` 0.18.
+    # Fecha: 2026-11-15
     "RUSTSEC-2024-0429",
 
-    # zbus split-crate unmaintained advisories (RUSTSEC-2026-0370/0371/0372).
-    # zbus 6.0.0 folded zvariant, zbus_names and zvariant_derive into itself.
-    # Current Tauri v2 plugins and notify-rust still require zbus ^5, which
-    # depends on the standalone crates. No patched release exists for zbus 5.
-    # Remove when Tauri plugins migrate to zbus 6.
+    # Avisos unmaintained de subcrates separados de `zbus` (RUSTSEC-2026-0370/0371/0372):
+    # Motivo: `zbus 6.0.0` integró `zvariant`, `zbus_names` y `zvariant_derive`, pero
+    # los plugins actuales de Tauri v2 y `notify-rust` aún requieren `zbus ^5`.
+    # Retirar cuando migren a `zbus 6`.
+    # Fecha: 2026-11-15
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
 
-    # crypto-bigint (RUSTSEC-2026-0387): timing variability in crypto-bigint 0.5.5
-    # Dependencia transitiva vía ssh-key 0.6.7 (ssh-key 0.7 estable pendiente).
+    # `crypto-bigint` timing variability (RUSTSEC-2026-0387):
+    # Motivo: dependencia transitiva vía `ssh-key 0.6.7`; `ssh-key 0.7` estable
+    # sigue pendiente para desbloquear la actualización sin romper compatibilidad.
+    # Fecha: 2026-11-15
     "RUSTSEC-2026-0387",
 ]

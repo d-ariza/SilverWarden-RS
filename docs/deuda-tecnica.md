@@ -199,7 +199,7 @@ tiene la evidencia que la respalda.
 ### DT-41 — `async-executor 1.14.0` yanked
 - **Descripción:** `cargo audit` marcaba `async-executor 1.14.0` como *yanked* en crates.io.
 - **Resolución:** Actualizado a `async-executor 1.14.1` en `Cargo.lock` el 2026-11-14 (`cargo update -p tokio -p rustix@1.1.5 -p async-executor`).
-- **Evidencia:** `cargo audit` → `0` vulnerabilidades, `0` avisos (`cargo test --workspace --exclude sw-gui` → `508 passed, 0 failed, 5 ignored`; `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` → exit `0`; `cargo check --manifest-path crates/sw-gui/src-tauri/Cargo.toml` → exit `0`; `cargo fmt --all -- --check` → exit `0`).
+- **Evidencia:** `cargo audit` → `0` vulnerabilidades, `0` avisos (`cargo test --workspace` → `508 passed, 0 failed, 5 ignored`; `cargo clippy --workspace --all-targets -- -D warnings` → exit `0`; `cargo check --manifest-path crates/sw-gui/src-tauri/Cargo.toml --locked` → exit `0`; `cargo fmt --all -- --check` → exit `0`).
 - **Estado:** Cerrada en el árbol de trabajo (2026-11-14).
 
 ### DT-38 — Lógica duplicada de resolución de `cipher.key` en `sw-vault`

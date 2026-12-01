@@ -46,13 +46,19 @@ silverWarden-Rs/
 - Rust `>= 1.80` (verificado con `rustc 1.99.0` y `cargo 1.99.0`)
 - Node.js `>= 20` (verificado con `v22.22.3`)
 - `webkit2gtk-4.1` (Linux)
+- `cargo-llvm-cov` (`cargo install cargo-llvm-cov` y `rustup component add llvm-tools-preview`)
+- `cargo-audit` (`cargo install cargo-audit`)
 
 ## 🧪 Pruebas y Control de Calidad
 
 ```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo clippy --workspace -- -D warnings
-cargo fmt --check
+./scripts/check-file-size.sh
+./scripts/check-generated-types.sh
+python3 ./scripts/coverage-production.py
+cargo audit
 pnpm --dir crates/sw-gui check
 pnpm --dir crates/sw-gui test
 pnpm --dir crates/sw-gui test:e2e

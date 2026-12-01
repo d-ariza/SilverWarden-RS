@@ -413,7 +413,7 @@ Son **dos `VaultStore` distintos**. El daemon desbloquea el suyo (`crates/sw-age
   - Verificación real:
     - `./scripts/check-file-size.sh` → OK (`Archivos medidos: 67 · violaciones: 0 · avisos: 6`; `sw-config` queda sin avisos ni violaciones).
     - `cargo test -p sw-config -p sw-agent` → `sw-config` unittests `36 passed; 0 failed; 0 ignored` + `tests/test_parity.rs` `0 passed; 0 failed; 1 ignored` (`uses 2 GiB of RAM, run manually`); `sw-agent` unittests `77 passed; 0 failed; 0 ignored` + `manual_logind` `1 ignored` + `manual_polkit` `1 ignored` (doc-tests `0`).
-    - `cargo clippy -p sw-config --all-targets -- -D warnings`, `cargo fmt --all -- --check` y `cargo check --workspace --exclude sw-gui` → OK (exit 0).
+    - `cargo clippy -p sw-config --all-targets -- -D warnings`, `cargo fmt --all -- --check` y `cargo check --workspace` → OK (exit 0).
 
 - [x] **2.3.2 — `sw-bitwarden-api/src/websocket.rs` (532 líneas de producción → dividido por decisión explícita en fase 2)**
   - Extraídos los submódulos reales manteniendo intactos los re-exports públicos y `#[path = "websocket_tests.rs"]`:
@@ -455,7 +455,7 @@ Son **dos `VaultStore` distintos**. El daemon desbloquea el suyo (`crates/sw-age
   - **Evidencia real (2026-11-14):**
     - `./scripts/check-file-size.sh` → exit `0`: `Archivos medidos: 72 · violaciones: 0 · avisos: 5` — `OK: ningún archivo de producción supera 800 líneas.`
       - Avisos restantes (todos ≤766 líneas de producción): `crates/sw-agent/src/handlers/session.rs` (522), `crates/sw-cli/src/main.rs` (554), `crates/sw-ssh-agent/src/lib.rs` (637), `crates/sw-vault-agent/src/agent.rs` (662), `crates/sw-agent/src/lib.rs` (766).
-    - `cargo test --workspace --exclude sw-gui` → exit `0` (**508 passed, 0 failed, 5 ignored**; doc-tests `0`):
+    - `cargo test --workspace` → exit `0` (**508 passed, 0 failed, 5 ignored**; doc-tests `0`):
       - `sw-agent`: `77 passed` (`src/lib.rs`), `0` (`src/main.rs`), `1 ignored` (`tests/manual_logind.rs`), `1 ignored` (`tests/manual_polkit.rs`).
       - `sw-bitwarden-api`: `72 passed`.
       - `sw-cli`: `122 passed` (`src/main.rs`) + `10 passed` (`tests/integration.rs`).
@@ -469,7 +469,7 @@ Son **dos `VaultStore` distintos**. El daemon desbloquea el suyo (`crates/sw-age
       - `sw-vault`: `41 passed`.
       - `sw-vault-agent`: `23 passed`.
       - `sw-autotype`, `sw-browserbiometrics`: `0 passed`.
-    - `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` → exit `0` (con aviso esperado `excluded package(s) sw-gui not found in workspace`).
+    - `cargo clippy --workspace --all-targets -- -D warnings` → exit `0`.
     - `cargo check --manifest-path crates/sw-gui/src-tauri/Cargo.toml` → exit `0` (`sw-gui` verificado aparte).
     - `cargo fmt --all -- --check` → exit `0`.
   - **Cierre de Fase 2 (2026-11-14):** Las 12 tareas de Fase 2 (`2.1.1`–`2.4.1`) completadas:

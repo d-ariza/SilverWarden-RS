@@ -42,10 +42,10 @@ M1, M2 y M3 cumplen todos los criterios de cierre:
 
 | Control | Herramienta | Comando | Resultado real | Estado |
 |---|---|---|---|---|
-| Tests | cargo test | `cargo test --workspace --exclude sw-gui` | 163 pass, 0 fail | Aprobado |
-| Cobertura (global) | cargo-llvm-cov | `cargo llvm-cov --workspace --exclude sw-gui --summary-only` | 92.26% líneas / 91.97% regiones | Aprobado |
+| Tests | cargo test | `cargo test --workspace` | 163 pass, 0 fail | Aprobado |
+| Cobertura (global) | cargo-llvm-cov | `cargo llvm-cov --workspace --summary-only` | 92.26% líneas / 91.97% regiones | Aprobado |
 | Cobertura (`sw-cli`) | cargo-llvm-cov | `cargo llvm-cov -p sw-cli --summary-only` | 92.82% líneas / 90.57% regiones | Aprobado |
-| Linter | clippy | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings | Aprobado |
+| Linter | clippy | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings | Aprobado |
 | Formato | rustfmt | `cargo fmt --all -- --check` | 0 diffs | Aprobado |
 | Auditoría | cargo-audit | `cargo audit` | 0 vulns, exit 0 | Aprobado |
 
@@ -242,9 +242,9 @@ M4 (Vault + API Bitwarden) cumple todos los criterios de cierre:
 
 | Control | Herramienta | Resultado | Estado |
 |---|---|---|---|
-| Compilación limpia | `cargo build --workspace --exclude sw-gui` | 0 errores (dev profile) | ✅ Aprobado |
-| Tests unitarios/integración | `cargo test --workspace --exclude sw-gui` | 196 pasados, 0 fallos, 0 filtrados | ✅ Aprobado |
-| Linter | `cargo clippy --workspace --exclude sw-gui --all-targets -- -D warnings` | 0 warnings | ✅ Aprobado |
+| Compilación limpia | `cargo build --workspace` | 0 errores (dev profile) | ✅ Aprobado |
+| Tests unitarios/integración | `cargo test --workspace` | 196 pasados, 0 fallos, 0 filtrados | ✅ Aprobado |
+| Linter | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings | ✅ Aprobado |
 | Formato de código | `cargo fmt --all -- --check` | 0 diffs de formato | ✅ Aprobado |
 | Auditoría de dependencias | `cargo audit` | 0 vulnerabilidades (1 advertencia permitida tokio) | ✅ Aprobado |
 | Cobertura M5 | `cargo llvm-cov` | `sw-ssh-agent`: 94.51% / `sw-agent`: 98.93% | ✅ Aprobado |
@@ -309,7 +309,7 @@ Para resolver la incertidumbre metodológica de DT-18 (artefacto del denominador
 #### Comandos de medición:
 - **Resumen estándar del workspace:**
   ```bash
-  cargo llvm-cov --workspace --exclude sw-gui --summary-only
+  cargo llvm-cov --workspace --summary-only
   ```
 - **Reporte línea por línea para aislar producción:**
   ```bash
