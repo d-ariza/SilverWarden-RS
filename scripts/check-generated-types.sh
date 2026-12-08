@@ -8,6 +8,8 @@ EXPECTED_FILES=(
   "AgentStatus.ts"
   "ConfigView.ts"
   "LoginDetail.ts"
+  "LoginRequest.ts"
+  "LoginResult.ts"
   "LoginSummary.ts"
   "PinChangeResult.ts"
   "SshKeySummary.ts"

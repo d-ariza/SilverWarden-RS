@@ -4,8 +4,8 @@ use thiserror::Error;
 pub mod dto;
 
 pub use dto::{
-    AgentStatus, ConfigView, LoginDetail, LoginSummary, OpaqueValue, OperationAck, PinChangeResult,
-    ResponseData, SshKeySummary, SyncPayload, SyncResult,
+    AgentStatus, ConfigView, LoginDetail, LoginRequest, LoginResult, LoginSummary, OpaqueValue,
+    OperationAck, PinChangeResult, ResponseData, SshKeySummary, SyncPayload, SyncResult,
 };
 
 pub const IPC_PROTOCOL_VERSION: u32 = 1;
@@ -71,7 +71,8 @@ pub enum Request {
     DeleteSshKey {
         id: String,
     },
-    #[serde(alias = "Login")]
+    /// Full login against Bitwarden/Vaultwarden (password or API key, plus 2FA).
+    Login(LoginRequest),
     SetSession {
         #[serde(default)]
         token: Option<OpaqueValue>,

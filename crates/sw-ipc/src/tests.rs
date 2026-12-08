@@ -265,6 +265,127 @@ fn test_contrato_legacy_json_compatibility_and_error_envelope() {
     assert_eq!(parsed_err, err_resp);
 }
 
+#[tokio::test]
+async fn test_golden_json_contract_login_request() {
+    let req = Request::Login(LoginRequest {
+        email: "user@example.com".to_string(),
+        password: "master-password".to_string(),
+        server: Some("https://vault.example.com".to_string()),
+        apikey: false,
+        client_id: None,
+        client_secret: None,
+        pin: Some("1234".to_string()),
+        two_factor_provider: None,
+        two_factor_code: None,
+        two_factor_token: None,
+        send_email_code: false,
+        danger_accept_invalid_certs: None,
+    });
+
+    let json = serde_json::to_value(&req).expect("Serialization failed");
+    assert_eq!(json["action"], "Login");
+    assert_eq!(json["payload"]["email"], "user@example.com");
+    assert_eq!(json["payload"]["password"], "master-password");
+    assert_eq!(json["payload"]["pin"], "1234");
+
+    let parsed: Request = serde_json::from_value(json).expect("Deserialization failed");
+    assert_eq!(parsed, req);
+}
+
+#[test]
+fn test_login_request_debug_redacts_secrets() {
+    let req = LoginRequest {
+        email: "user@example.com".to_string(),
+        password: "master-password".to_string(),
+        server: None,
+        apikey: true,
+        client_id: Some("client-id".to_string()),
+        client_secret: Some("client-secret".to_string()),
+        pin: Some("1234".to_string()),
+        two_factor_provider: Some(0),
+        two_factor_code: Some("654321".to_string()),
+        two_factor_token: Some("challenge-token".to_string()),
+        send_email_code: false,
+        danger_accept_invalid_certs: None,
+    };
+
+    let dbg = format!("{req:?}");
+    assert!(!dbg.contains("master-password"), "password leaked: {dbg}");
+    assert!(!dbg.contains("client-id"), "client_id leaked: {dbg}");
+    assert!(
+        !dbg.contains("client-secret"),
+        "client_secret leaked: {dbg}"
+    );
+    assert!(!dbg.contains("1234"), "pin leaked: {dbg}");
+    assert!(!dbg.contains("654321"), "2FA code leaked: {dbg}");
+    assert!(!dbg.contains("challenge-token"), "2FA token leaked: {dbg}");
+    assert!(dbg.contains("<redacted>"));
+}
+
+#[test]
+fn test_login_request_minimal_json_uses_defaults() {
+    let json =
+        r#"{"action":"Login","payload":{"email":"user@example.com","password":"master-password"}}"#;
+    let req: Request = serde_json::from_str(json).expect("minimal login should parse");
+    match req {
+        Request::Login(login) => {
+            assert_eq!(login.email, "user@example.com");
+            assert_eq!(login.password, "master-password");
+            assert_eq!(login.server, None);
+            assert!(!login.apikey);
+            assert_eq!(login.pin, None);
+            assert!(!login.send_email_code);
+        }
+        other => panic!("expected Login, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_login_result_always_serializes_two_factor_required() {
+    let result = LoginResult {
+        status: "logged_in".to_string(),
+        user: "user@example.com".to_string(),
+        two_factor_required: false,
+        providers: Vec::new(),
+        two_factor_token: None,
+        email_sent: false,
+    };
+    let json = serde_json::to_value(Response::ok(result)).expect("Serialization failed");
+    assert!(json["data"].get("two_factor_required").is_some());
+    assert_eq!(json["data"]["two_factor_required"], false);
+}
+
+#[test]
+fn test_login_result_response_data_roundtrip() {
+    let result = LoginResult {
+        status: "two_factor_required".to_string(),
+        user: "user@example.com".to_string(),
+        two_factor_required: true,
+        providers: vec![0, 1],
+        two_factor_token: Some("challenge-token".to_string()),
+        email_sent: false,
+    };
+    let resp = Response::ok(result.clone());
+    let json = serde_json::to_string(&resp).expect("Serialization failed");
+    let parsed: Response = serde_json::from_str(&json).expect("Deserialization failed");
+
+    assert_eq!(parsed, resp);
+    match parsed {
+        Response::Ok(ResponseData::LoginResult(parsed_result)) => {
+            assert_eq!(parsed_result, result);
+        }
+        other => panic!("expected LoginResult, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_set_session_no_longer_accepts_login_alias() {
+    // `SetSession` used to have `#[serde(alias = "Login")]`. A payload with
+    // session fields but no credentials must not be accepted as `Login`.
+    let legacy = r#"{"action":"Login","payload":{"encrypted_token":"abc"}}"#;
+    assert!(serde_json::from_str::<Request>(legacy).is_err());
+}
+
 #[cfg(feature = "ts")]
 #[test]
 fn export_dto_ts_types() {
@@ -281,6 +402,8 @@ fn export_dto_ts_types() {
     SshKeySummary::export_all_to(&base_dir).expect("export SshKeySummary");
     ConfigView::export_all_to(&base_dir).expect("export ConfigView");
     PinChangeResult::export_all_to(&base_dir).expect("export PinChangeResult");
+    LoginRequest::export_all_to(&base_dir).expect("export LoginRequest");
+    LoginResult::export_all_to(&base_dir).expect("export LoginResult");
 
     for name in [
         "AgentStatus.ts",
@@ -290,6 +413,8 @@ fn export_dto_ts_types() {
         "SshKeySummary.ts",
         "ConfigView.ts",
         "PinChangeResult.ts",
+        "LoginRequest.ts",
+        "LoginResult.ts",
     ] {
         let p = out_dir.join(name);
         assert!(p.exists(), "Missing exported TS file: {}", p.display());

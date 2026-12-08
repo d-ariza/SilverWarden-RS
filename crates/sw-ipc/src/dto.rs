@@ -138,6 +138,95 @@ pub struct PinChangeResult {
     pub status: String,
 }
 
+/// Request payload for `Request::Login`.
+///
+/// Contains the master password, so `Debug` is implemented manually to redact
+/// `password`, `pin`, `client_secret`, `two_factor_code` and `two_factor_token`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))] // deriveTS
+#[cfg_attr(
+    feature = "ts",
+    ts(export, export_to = "../../sw-gui/src/lib/types/generated/")
+)]
+pub struct LoginRequest {
+    pub email: String,
+    pub password: String,
+    /// Base server URL (e.g. `https://vault.example.com`). When `None`, the
+    /// agent uses its current configuration.
+    #[serde(default)]
+    pub server: Option<String>,
+    /// `true` to authenticate with `client_id` + `client_secret`.
+    #[serde(default)]
+    pub apikey: bool,
+    #[serde(default)]
+    pub client_id: Option<String>,
+    #[serde(default)]
+    pub client_secret: Option<String>,
+    /// SilverWarden PIN used to encrypt the persisted session.
+    /// Required when a PIN already exists and there is no valid pin cache.
+    #[serde(default)]
+    pub pin: Option<String>,
+    /// `0` = TOTP, `1` = email. Defaults to `0`.
+    #[serde(default)]
+    pub two_factor_provider: Option<i32>,
+    #[serde(default)]
+    pub two_factor_code: Option<String>,
+    /// Challenge token returned by the first `Login`.
+    #[serde(default)]
+    pub two_factor_token: Option<String>,
+    /// Ask the agent to send an email 2FA code (provider 1).
+    #[serde(default)]
+    pub send_email_code: bool,
+    #[serde(default)]
+    pub danger_accept_invalid_certs: Option<bool>,
+}
+
+impl std::fmt::Debug for LoginRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let redact = |v: &Option<String>| v.as_ref().map(|_| "<redacted>");
+        f.debug_struct("LoginRequest")
+            .field("email", &self.email)
+            .field("password", &"<redacted>")
+            .field("server", &self.server)
+            .field("apikey", &self.apikey)
+            .field("client_id", &redact(&self.client_id))
+            .field("client_secret", &redact(&self.client_secret))
+            .field("pin", &redact(&self.pin))
+            .field("two_factor_provider", &self.two_factor_provider)
+            .field("two_factor_code", &redact(&self.two_factor_code))
+            .field("two_factor_token", &redact(&self.two_factor_token))
+            .field("send_email_code", &self.send_email_code)
+            .field(
+                "danger_accept_invalid_certs",
+                &self.danger_accept_invalid_certs,
+            )
+            .finish()
+    }
+}
+
+/// Result of `Request::Login`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))] // deriveTS
+#[cfg_attr(
+    feature = "ts",
+    ts(export, export_to = "../../sw-gui/src/lib/types/generated/")
+)]
+pub struct LoginResult {
+    /// `"logged_in"` or `"two_factor_required"`.
+    pub status: String,
+    #[serde(default)]
+    pub user: String,
+    /// Always serialized so the untagged `ResponseData` does not confuse it
+    /// with `OperationAck::Status`.
+    pub two_factor_required: bool,
+    #[serde(default)]
+    pub providers: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_factor_token: Option<String>,
+    #[serde(default)]
+    pub email_sent: bool,
+}
+
 /// Typed payload for `Sync`, `SyncData`, and `ReloadVault` IPC requests.
 ///
 /// Supports both session/config sync parameters and pre-fetched vault sync data fields
@@ -239,13 +328,14 @@ impl OperationAck {
 /// 2. `SyncResult` (requires `total: usize` and `logins: usize`)
 /// 3. `ConfigView` (requires `api_url`, `identity_url`, `notifications_url`, `danger_accept_invalid_certs`)
 /// 4. `PinChangeResult` (requires `updated: bool`)
-/// 5. `LoginDetail` (requires `name`, `username`, `password`, `totp`)
-/// 6. `LoginSummary` (requires `name`, `username`)
-/// 7. `LoginList(Vec<LoginSummary>)` (matches `[]` or login arrays; empty `[]` also converts cleanly to `Vec<SshKeySummary>` via `deserialize_into`)
-/// 8. `SshKeyList(Vec<SshKeySummary>)` (non-empty SSH key arrays without `username`)
-/// 9. `Ack(OperationAck)` (uses `deny_unknown_fields` on each variant so SSH keys do not collide)
-/// 10. `SshKey(SshKeySummary)` (single SSH key summary with `name`)
-/// 11. `Raw(serde_json::Value)` (fallback for legacy/arbitrary test payloads)
+/// 5. `LoginResult` (requires `status`, `user` and `two_factor_required`)
+/// 6. `LoginDetail` (requires `name`, `username`, `password`, `totp`)
+/// 7. `LoginSummary` (requires `name`, `username`)
+/// 8. `LoginList(Vec<LoginSummary>)` (matches `[]` or login arrays; empty `[]` also converts cleanly to `Vec<SshKeySummary>` via `deserialize_into`)
+/// 9. `SshKeyList(Vec<SshKeySummary>)` (non-empty SSH key arrays without `username`)
+/// 10. `Ack(OperationAck)` (uses `deny_unknown_fields` on each variant so SSH keys do not collide)
+/// 11. `SshKey(SshKeySummary)` (single SSH key summary with `name`)
+/// 12. `Raw(serde_json::Value)` (fallback for legacy/arbitrary test payloads)
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ResponseData {
@@ -253,6 +343,7 @@ pub enum ResponseData {
     SyncResult(SyncResult),
     ConfigView(ConfigView),
     PinChangeResult(PinChangeResult),
+    LoginResult(LoginResult),
     LoginDetail(LoginDetail),
     LoginSummary(LoginSummary),
     LoginList(Vec<LoginSummary>),
@@ -296,6 +387,12 @@ impl From<ConfigView> for ResponseData {
 impl From<PinChangeResult> for ResponseData {
     fn from(v: PinChangeResult) -> Self {
         Self::PinChangeResult(v)
+    }
+}
+
+impl From<LoginResult> for ResponseData {
+    fn from(v: LoginResult) -> Self {
+        Self::LoginResult(v)
     }
 }
 
