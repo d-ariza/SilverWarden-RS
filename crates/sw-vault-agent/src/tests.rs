@@ -936,3 +936,484 @@ async fn test_sign_succeeds_even_if_notifier_fails() {
     assert!(!sig.is_empty());
     assert!(mock_notifier.notifications().is_empty());
 }
+
+// ====================================================================
+// TAREA C.4 — Cobertura de sw-vault-agent/src/agent.rs
+// ====================================================================
+
+fn make_mock_api_client(base_url: &str) -> Arc<sw_bitwarden_api::BitwardenApiClient> {
+    let token = sw_bitwarden_api::LoginToken {
+        access_token: "mock_access".to_string(),
+        expires_in: 3600,
+        token_type: "Bearer".to_string(),
+        refresh_token: "mock_refresh".to_string(),
+        key: "mock_key".to_string(),
+        kdf: None,
+        kdf_iterations: None,
+        kdf_memory: None,
+        kdf_parallelism: None,
+    };
+    Arc::new(
+        sw_bitwarden_api::BitwardenApiClient::from_token_with_options(
+            format!("{base_url}/identity"),
+            format!("{base_url}/api"),
+            token,
+            true,
+        ),
+    )
+}
+
+#[test]
+fn test_notifier_returns_none() {
+    let vault = Arc::new(VaultStore::new());
+    let agent = VaultAgentServer::new(vault);
+    assert!(agent.notifier().is_none());
+    assert!(agent.api_client().is_none());
+    let dbg = format!("{agent:?}");
+    assert!(dbg.contains("VaultAgentServer"));
+    assert!(dbg.contains("is_locked: true"));
+    assert!(dbg.contains("has_notifier: false"));
+
+    let default_agent = VaultAgentServer::default();
+    assert!(default_agent.is_locked());
+    assert!(default_agent.notifier().is_none());
+
+    let custom_sessions = Arc::new(tokio::sync::RwLock::new(sw_systemauth::SessionStore::new()));
+    let mock_notifier = Arc::new(sw_notify::MockNotifier::new());
+    let mock_approval = Arc::new(MockApprovalProvider::new(true));
+    let client = make_mock_api_client("http://127.0.0.1:9");
+    let configured = VaultAgentServer::default()
+        .with_session_store(custom_sessions)
+        .with_approval_provider(mock_approval)
+        .with_api_client(client)
+        .with_notifier(mock_notifier);
+
+    assert!(configured.notifier().is_some());
+    assert!(configured.api_client().is_some());
+    assert!(configured
+        .approval_provider()
+        .get_approval("t", "d")
+        .unwrap());
+    let dbg_cfg = format!("{configured:?}");
+    assert!(dbg_cfg.contains("has_api_client: true"));
+    assert!(dbg_cfg.contains("has_notifier: true"));
+}
+
+#[tokio::test]
+async fn test_list_keys_vault_locked() {
+    let vault = Arc::new(VaultStore::new());
+    let agent = VaultAgentServer::new(vault);
+    assert!(matches!(
+        agent.list_ssh_keys().await,
+        Err(SshAgentError::VaultLocked)
+    ));
+
+    // add_ssh_key con bóveda bloqueada -> VaultLocked (L389-391)
+    let key = make_test_key();
+    let (pem, _) = generate_test_ed25519(11, "locked-key");
+    assert!(matches!(
+        agent.add_ssh_key(&pem, "locked-key", &key).await,
+        Err(SshAgentError::VaultLocked)
+    ));
+
+    // Estado incoherente: is_locked=false pero symmetric_key=None -> VaultLocked (L197)
+    agent
+        .is_locked
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        agent.list_ssh_keys().await,
+        Err(SshAgentError::VaultLocked)
+    ));
+}
+
+#[tokio::test]
+async fn test_list_keys_key_error() {
+    let key = make_test_key();
+    let vault = Arc::new(VaultStore::new());
+
+    // Insertar cipher SshKey cuyo private_key descifrado NO es un PEM OpenSSH válido
+    let enc_name = encrypt_with(
+        b"corrupt-pem-key",
+        EncStringType::AesCbc256HmacSha256B64,
+        &key,
+    )
+    .unwrap();
+    let enc_priv = encrypt_with(
+        b"NOT-A-VALID-OPENSSH-PRIVATE-KEY",
+        EncStringType::AesCbc256HmacSha256B64,
+        &key,
+    )
+    .unwrap();
+    let enc_pub = encrypt_with(
+        b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA fallback-pub",
+        EncStringType::AesCbc256HmacSha256B64,
+        &key,
+    )
+    .unwrap();
+    vault
+        .insert(Cipher {
+            id: Some(Uuid::new_v4()),
+            r#type: CipherType::SshKey,
+            name: enc_name,
+            ssh_key: Some(SSHKeyCipher {
+                private_key: Some(enc_priv),
+                public_key: Some(enc_pub),
+                key_fingerprint: None,
+            }),
+            ..Default::default()
+        })
+        .await;
+
+    let agent = VaultAgentServer::with_key(vault, key.try_clone().unwrap());
+
+    // list_ssh_keys hace fallback seguro (fingerprint vacío, public_key preservada) (L223)
+    let summaries = agent.list_ssh_keys().await.unwrap();
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].name, "corrupt-pem-key");
+    assert!(summaries[0].fingerprint.is_empty());
+    assert!(summaries[0].public_key.contains("fallback-pub"));
+
+    // request_identities registra warning y omite la clave corrupta (L373-375)
+    let ids = agent.request_identities().await.unwrap();
+    assert!(ids.is_empty());
+
+    // add_ssh_key con PEM inválido retorna KeyError (L393-394)
+    let err = agent
+        .add_ssh_key("GARBAGE_PEM", "bad-key", &key)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SshAgentError::KeyError(_)));
+}
+
+#[tokio::test]
+async fn test_list_keys_empty() {
+    let key = make_test_key();
+    let vault = Arc::new(VaultStore::new());
+    let agent = VaultAgentServer::with_key(vault.clone(), key);
+
+    let keys = agent.list_ssh_keys().await.unwrap();
+    assert!(keys.is_empty());
+
+    let ids = agent.request_identities().await.unwrap();
+    assert!(ids.is_empty());
+
+    // is_locked=false sin symmetric_key -> request_identities devuelve Vec vacío (L351)
+    let agent_no_key = VaultAgentServer::new(vault);
+    agent_no_key
+        .is_locked
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let ids_no_key = agent_no_key.request_identities().await.unwrap();
+    assert!(ids_no_key.is_empty());
+}
+
+#[tokio::test]
+async fn test_delete_cipher_error() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    let key = make_test_key();
+    let vault = Arc::new(VaultStore::new());
+    let client = make_mock_api_client(&server.uri());
+    let agent = VaultAgentServer::with_key(vault, key.try_clone().unwrap()).with_api_client(client);
+
+    // Insertar clave localmente (sin llamar a post_cipher montando primero la clave directo)
+    let (pem_fail, _) = generate_test_ed25519(21, "remote-del-fail");
+    let enc_name = encrypt_with(
+        b"remote-del-fail",
+        EncStringType::AesCbc256HmacSha256B64,
+        &key,
+    )
+    .unwrap();
+    let enc_priv = encrypt_with(
+        pem_fail.as_bytes(),
+        EncStringType::AesCbc256HmacSha256B64,
+        &key,
+    )
+    .unwrap();
+    let cipher_id_fail = Uuid::new_v4();
+    agent
+        .vault()
+        .insert(Cipher {
+            id: Some(cipher_id_fail),
+            r#type: CipherType::SshKey,
+            name: enc_name,
+            ssh_key: Some(SSHKeyCipher {
+                private_key: Some(enc_priv),
+                public_key: None,
+                key_fingerprint: None,
+            }),
+            ..Default::default()
+        })
+        .await;
+
+    Mock::given(method("DELETE"))
+        .and(path(format!("/api/ciphers/{cipher_id_fail}")))
+        .respond_with(ResponseTemplate::new(500).set_body_string("server error"))
+        .mount(&server)
+        .await;
+
+    // El error remoto se registra como warning pero se elimina localmente y retorna Ok(true) (L244-246)
+    let deleted = agent.delete_ssh_key(&cipher_id_fail).await.unwrap();
+    assert!(deleted);
+    assert!(agent.list_ssh_keys().await.unwrap().is_empty());
+
+    // También cubrir camino exitoso 200 OK en DELETE remoto
+    let cipher_id_ok = Uuid::new_v4();
+    let enc_name_ok = encrypt_with(
+        b"remote-del-ok",
+        EncStringType::AesCbc256HmacSha256B64,
+        &key,
+    )
+    .unwrap();
+    let enc_priv_ok = encrypt_with(
+        pem_fail.as_bytes(),
+        EncStringType::AesCbc256HmacSha256B64,
+        &key,
+    )
+    .unwrap();
+    agent
+        .vault()
+        .insert(Cipher {
+            id: Some(cipher_id_ok),
+            r#type: CipherType::SshKey,
+            name: enc_name_ok,
+            ssh_key: Some(SSHKeyCipher {
+                private_key: Some(enc_priv_ok),
+                public_key: None,
+                key_fingerprint: None,
+            }),
+            ..Default::default()
+        })
+        .await;
+
+    Mock::given(method("DELETE"))
+        .and(path(format!("/api/ciphers/{cipher_id_ok}")))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+
+    assert!(agent.delete_ssh_key(&cipher_id_ok).await.unwrap());
+}
+
+#[tokio::test]
+async fn test_new_key_generate_error() {
+    let key = make_test_key();
+    let vault = Arc::new(VaultStore::new());
+    let agent = VaultAgentServer::with_key(vault, key.try_clone().unwrap());
+
+    let err = agent
+        .new_ssh_key("bad-algo-key", "sk-invalid-algo", &key)
+        .await
+        .unwrap_err();
+    match err {
+        SshAgentError::KeyError(msg) => assert!(msg.contains("Unsupported key type")),
+        other => panic!("Esperaba SshAgentError::KeyError, recibido: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_new_key_serialize_error() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    let key = make_test_key();
+    let vault = Arc::new(VaultStore::new());
+    let client = make_mock_api_client(&server.uri());
+    let agent = VaultAgentServer::with_key(vault, key.try_clone().unwrap()).with_api_client(client);
+
+    // 1. PEM malformado en import_ssh_key -> KeyError
+    let err = agent
+        .import_ssh_key(
+            "bad-pem",
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nINVALID\n-----END OPENSSH PRIVATE KEY-----",
+            &key,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SshAgentError::KeyError(_)));
+
+    // 2. Sincronización remota exitosa en add_ssh_key cuando el servidor devuelve name vacío (fallback L475-479)
+    let server_id_1 = Uuid::new_v4();
+    Mock::given(method("POST"))
+        .and(path("/api/ciphers"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": server_id_1.to_string(),
+            "type": 5,
+            "name": ""
+        })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+
+    let (pem_1, _) = generate_test_ed25519(31, "remote-empty-name");
+    let summary_1 = agent
+        .import_ssh_key("remote-empty-name", &pem_1, &key)
+        .await
+        .expect("import con post_cipher name vacío debe usar el nombre local");
+    assert_eq!(summary_1.id, Some(server_id_1));
+    assert_eq!(summary_1.name, "remote-empty-name");
+
+    // 3. Sincronización remota exitosa cuando el servidor devuelve name cifrado no vacío (L481)
+    let server_id_2 = Uuid::new_v4();
+    let enc_server_name = encrypt_with(
+        b"server-assigned-name",
+        EncStringType::AesCbc256HmacSha256B64,
+        &key,
+    )
+    .unwrap();
+    Mock::given(method("POST"))
+        .and(path("/api/ciphers"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": server_id_2.to_string(),
+            "type": 5,
+            "name": enc_server_name.to_string_repr().unwrap()
+        })))
+        .mount(&server)
+        .await;
+
+    let (pem_2, _) = generate_test_ed25519(32, "remote-named");
+    let pub_key_2 = agent
+        .add_ssh_key(&pem_2, "remote-named", &key)
+        .await
+        .expect("add_ssh_key con post_cipher name no vacío debe tener éxito");
+    assert!(pub_key_2.to_openssh().unwrap().starts_with("ssh-ed25519"));
+    let listed = agent.list_ssh_keys().await.unwrap();
+    assert!(listed.iter().any(|k| k.name == "server-assigned-name"));
+}
+
+#[tokio::test]
+async fn test_new_key_post_cipher_error() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/ciphers"))
+        .respond_with(ResponseTemplate::new(500).set_body_string("internal error"))
+        .mount(&server)
+        .await;
+
+    let key = make_test_key();
+    let vault = Arc::new(VaultStore::new());
+    let client = make_mock_api_client(&server.uri());
+    let agent = VaultAgentServer::with_key(vault, key.try_clone().unwrap()).with_api_client(client);
+
+    let err = agent
+        .new_ssh_key("post-fail-key", "ed25519", &key)
+        .await
+        .unwrap_err();
+    match err {
+        SshAgentError::SigningError(msg) => {
+            assert!(msg.contains("Failed to post cipher to server"));
+        }
+        other => panic!("Esperaba SshAgentError::SigningError, recibido: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_sign_key_not_found() {
+    let key = make_test_key();
+    let (vault, _, _) = setup_test_vault_with_keys(&key).await;
+    let agent = VaultAgentServer::with_key(vault, key);
+
+    let err = agent
+        .sign_with_key(b"non-existent-key-blob", b"payload", 0)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SshAgentError::KeyNotFound));
+}
+
+#[tokio::test]
+async fn test_sign_vault_locked() {
+    let vault = Arc::new(VaultStore::new());
+    let agent = VaultAgentServer::new(vault);
+
+    // Bloqueado normalmente (L514)
+    assert!(matches!(
+        agent.sign_with_key(b"any-blob", b"data", 0).await,
+        Err(SshAgentError::VaultLocked)
+    ));
+
+    // is_locked=false pero symmetric_key=None -> VaultLocked (L520)
+    agent
+        .is_locked
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        agent.sign_with_key(b"any-blob", b"data", 0).await,
+        Err(SshAgentError::VaultLocked)
+    ));
+}
+
+#[tokio::test]
+async fn test_sign_encoding_error() {
+    let key = make_test_key();
+    let (vault, (priv_1, _), _) = setup_test_vault_with_keys(&key).await;
+    let agent = VaultAgentServer::with_key(vault, key);
+
+    let pk = PrivateKey::from_openssh(&priv_1).unwrap();
+    let fp = pk
+        .public_key()
+        .fingerprint(russh::keys::ssh_key::HashAlg::Sha256);
+
+    // Coincidencia por cadena SHA256:... (L542-547)
+    let sig_fp_str = agent
+        .sign_with_key(fp.to_string().as_bytes(), b"match-by-fp-string", 0)
+        .await
+        .expect("firma por fingerprint string debe funcionar");
+    assert!(!sig_fp_str.is_empty());
+
+    // Coincidencia por bytes crudos del fingerprint SHA256 (L548-552)
+    let sig_fp_bytes = agent
+        .sign_with_key(fp.as_bytes(), b"match-by-fp-raw-bytes", 0)
+        .await
+        .expect("firma por fingerprint raw bytes debe funcionar");
+    assert!(!sig_fp_bytes.is_empty());
+
+    // Verificar resolución de binarios en which_bin (approval.rs L73-83)
+    assert!(which_bin("sh").is_some());
+    assert!(which_bin("silverwarden_nonexistent_binary_xyz_999").is_none());
+}
+
+#[tokio::test]
+async fn test_sign_signing_error() {
+    struct FailingApprovalProvider;
+    impl ApprovalProvider for FailingApprovalProvider {
+        fn get_approval(&self, _title: &str, _description: &str) -> Result<bool, SshAgentError> {
+            Err(SshAgentError::SigningError(
+                "simulated approval/signing error".into(),
+            ))
+        }
+    }
+
+    let key = make_test_key();
+    let (vault, (priv_1, _), _) = setup_test_vault_with_keys(&key).await;
+    let agent = VaultAgentServer::with_key(vault, key)
+        .with_approval_provider(Arc::new(FailingApprovalProvider));
+
+    let pk = PrivateKey::from_openssh(&priv_1).unwrap();
+    let mut key_blob = Vec::new();
+    pk.public_key().key_data().encode(&mut key_blob).unwrap();
+
+    let ctx = CallingContext {
+        username: "tester".into(),
+        process_name: "ssh".into(),
+        parent_process_name: "bash".into(),
+        grandparent_process_name: "term".into(),
+        process_pid: 42,
+        parent_process_pid: 41,
+        grandparent_process_pid: 40,
+        error: false,
+        authenticated: true,
+    };
+
+    let err = agent
+        .sign_with_key_context(&key_blob, b"payload", 0, Some(&ctx))
+        .await
+        .unwrap_err();
+    match err {
+        SshAgentError::SigningError(msg) => assert!(msg.contains("simulated")),
+        other => panic!("Esperaba SshAgentError::SigningError, recibido: {other:?}"),
+    }
+}

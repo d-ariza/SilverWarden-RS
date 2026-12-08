@@ -51,6 +51,19 @@ tiene la evidencia que la respalda.
 - **DT-7, DT-40 y DT-41 cerradas**: `tokio 1.54.1`, `rustix 1.1.6` y `async-executor 1.14.1` actualizados; `cargo audit` reporta 0 vulnerabilidades y 0 avisos sobre 468 dependencias.
 - **DT-12 cerrada**: `sw-cli/src/commands/ssh.rs` despacha `Request::ListSshKeys`, `Request::ImportSshKey` y `Request::NewSshKey` por IPC al agente.
 
+### Estado de `cargo audit` (2026-12-04)
+
+`cargo audit` → `exit 0` sobre **468 dependencias**. Vulnerabilidades: **0**. Warnings reportados: **2** (no son vulnerabilidades y no hacen fallar el job).
+
+| Crate | Versión actual | Aviso | Estado |
+|---|---|---|---|
+| `url` | `2.5.9` | `RUSTSEC-2026-0592` | **Resuelto**: actualizado desde `2.5.8` (arrastra `form_urlencoded 1.2.3`). |
+| `curve25519-dalek` | `5.1.0` | `RUSTSEC-2026-0620` | **Resuelto**: actualizado desde `5.0.0`. |
+| `chrono` | `0.4.45` | `RUSTSEC-2026-0543` (unmaintained) | Warning permitido; sin parche disponible. Se revisará cuando exista reemplazo o versión mantenida. |
+| `pin-project-lite` | `0.2.17` | *yanked* | Warning permitido; dependencia transitiva de `zbus 5.19.0` (vía `async-broadcast`). Se retirará al migrar a `zbus 6`. |
+
+> Los dos warnings restantes están clasificados por `cargo audit` como *allowed warnings*, no como vulnerabilidades. El job `audit` de CI exige `exit 0` y no falla por ellos.
+
 ---
 
 ## Items Abiertos

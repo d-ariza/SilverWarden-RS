@@ -163,8 +163,9 @@ Nota sobre sockets:
   - **M1–M3:** ✅ **Completados.** (Criptografía, config/migración y agente/IPC/CLI).
   - **M4:** ✅ **Completado.** (SW-030 a SW-036 cerradas y validadas; FIDO2 pospuesto).
   - **M5:** ✅ **Completado.** (SSH agent con `russh`: SW-040 a SW-046 cerradas y validadas; interop real con OpenSSH y Git).
-  - **M7 (GUI):** ⏳ **Pendiente.** **Se adelanta** para que la GUI esté disponible cuanto antes (no es post-MVP). Orden: Scaffold + Status → Login/Unlock → Quickaccess → Settings → SSH Keys → Pinentry/Approval.
-  - **M6, M8–M10:** Post-MVP.
+  - **M7 (GUI):** 🟡 **En curso (~90 %).** **Se adelanta** para que la GUI esté disponible cuanto antes (no es post-MVP). Hechas SW-060…SW-063 y SW-065 (login gráfico + 2FA); parcial SW-064. Orden restante: aprobación SSH gráfica (SW-066) → E2E (SW-069) → biometría (SW-067) y MD5/rename SSH (SW-068).
+  - **M6:** ✅ **Completado.**
+  - **M8–M10:** Post-MVP (HUs detalladas en `docs/backlog.md`).
 - **Repo:** rama `silverwarden-rs` en el repo Go local; se migra a repo propio en M10.
 - **Versionado:** semver por milestone; tags `v0.x.0-mN`.
 - **Entrega:** cada milestone = conjunto de tareas del backlog aceptadas + evidencia de controles.
@@ -198,8 +199,9 @@ Nota sobre sockets:
 - **M3:** el agente Rust arranca, el CLI `silverwarden` hace unlock→status→lock; importación de estado Go completada.
 - **M4:** login + sync completos contra `vault.disroot.org` con cuenta de prueba; caché en disco con paridad de formato; CRUD de ciphers funcional; websocket recibiendo notificaciones; 2FA TOTP/email.
 - **M5:** Servidor SSH Agent en `~/.silverwarden-ssh-agent.sock` (0600) con `russh`; `ssh-add -L` lista claves descifradas bajo demanda con fingerprints y comentarios idénticos a Go; `ssh -T git@github.com` y `git commit -S` firman con aprobación pinentry y sesiones (TTL 60 min); soporte completo de `ssh-add` (add/remove ciphers en servidor); acciones IPC para GUI (`ImportSSHKey`, `NewSSHKey`, `DeleteSSHKey`, `ListSSHKeys`); suite completa de interop con OpenSSH real.
-- **M7 (GUI):** GUI Tauri funcional como cliente IPC del agente; vista de login, quickaccess, settings y **SSH Keys** (M7.5); agente obligatorio.
-- **M6, M8–M10 (post-MVP):** criterios en backlog por tarea.
+- **M6:** ✅ sesión con TTL, biometría polkit, lock por inactividad/suspensión y `systemd --user` verificados.
+- **M7 (GUI):** 🟡 en curso. Hecho: scaffold + status, desbloqueo con PIN, quickaccess, settings y login gráfico + 2FA (SW-065). Pendiente para cerrar: aprobación SSH gráfica (SW-066) y E2E (SW-069). Parcial: SSH Keys (SW-064/SW-068). Agente obligatorio.
+- **M8–M10 (post-MVP):** criterios en `docs/backlog.md` por HU.
 
 ---
 

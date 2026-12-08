@@ -37,6 +37,9 @@ pub enum ClientError {
     #[error("Error de validación: {0}")]
     Validation(String),
 
+    #[error("Demasiados intentos. Espera unos minutos o cambia de red.")]
+    RateLimit,
+
     #[error("{message}")]
     AgentError { code: String, message: String },
 
@@ -55,6 +58,7 @@ impl ClientError {
             "unauthorized" => ClientError::Unauthorized(message),
             "server_error" => ClientError::ServerError(message),
             "validation" => ClientError::Validation(message),
+            "rate_limit" => ClientError::RateLimit,
             "io" => ClientError::Io(message),
             _ => ClientError::AgentError { code, message },
         }
@@ -128,6 +132,10 @@ impl AgentClient {
 
     pub async fn unlock(&self, pin: Option<String>) -> Result<Response, ClientError> {
         self.call(Request::Unlock { pin }).await
+    }
+
+    pub async fn login(&self, request: sw_ipc::dto::LoginRequest) -> Result<Response, ClientError> {
+        self.call(Request::Login(request)).await
     }
 
     pub async fn lock(&self) -> Result<Response, ClientError> {
@@ -334,5 +342,371 @@ mod tests {
         let get_res = client.get_login("github").await.unwrap();
         let val: serde_json::Value = get_res.unwrap_ok().unwrap().deserialize_into().unwrap();
         assert_eq!(val["name"], "github");
+    }
+
+    #[test]
+    fn test_from_agent_error_all_codes() {
+        assert_eq!(
+            ClientError::from_agent_error("locked", "vault locked"),
+            ClientError::Locked
+        );
+        assert_eq!(
+            ClientError::from_agent_error("invalid_pin", "bad pin"),
+            ClientError::InvalidPin
+        );
+        assert_eq!(
+            ClientError::from_agent_error("not_found", "item missing"),
+            ClientError::NotFound("item missing".into())
+        );
+        assert_eq!(
+            ClientError::from_agent_error("unauthorized", "denied"),
+            ClientError::Unauthorized("denied".into())
+        );
+        assert_eq!(
+            ClientError::from_agent_error("server_error", "upstream 500"),
+            ClientError::ServerError("upstream 500".into())
+        );
+        assert_eq!(
+            ClientError::from_agent_error("validation", "empty field"),
+            ClientError::Validation("empty field".into())
+        );
+        assert_eq!(
+            ClientError::from_agent_error("rate_limit", "too many attempts"),
+            ClientError::RateLimit
+        );
+        assert_eq!(
+            ClientError::from_agent_error("io", "disk full"),
+            ClientError::Io("disk full".into())
+        );
+        assert_eq!(
+            ClientError::from_agent_error("CUSTOM", "custom detail"),
+            ClientError::AgentError {
+                code: "CUSTOM".into(),
+                message: "custom detail".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn test_from_io_error() {
+        let io_err = std::io::Error::new(std::io::ErrorKind::BrokenPipe, "pipe broken");
+        let err = ClientError::from(io_err);
+        assert!(matches!(err, ClientError::Io(msg) if msg.contains("pipe broken")));
+    }
+
+    #[test]
+    fn test_from_ipc_error() {
+        let err = ClientError::from(sw_ipc::IpcError::UnexpectedEof);
+        assert!(matches!(err, ClientError::ReceiveFailed(msg) if msg.contains("end of stream")));
+    }
+
+    #[tokio::test]
+    async fn test_connect_socket_not_found() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let missing = temp_dir.path().join("missing.sock");
+        let client = AgentClient::new(&missing);
+        let res = client.connect().await;
+        assert!(matches!(res, Err(ClientError::SocketNotFound(p)) if p == missing));
+    }
+
+    #[tokio::test]
+    async fn test_connect_connection_failed() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let stale_path = temp_dir.path().join("stale.sock");
+        {
+            let _listener = UnixListener::bind(&stale_path).unwrap();
+        }
+        assert!(stale_path.exists());
+
+        let client = AgentClient::new(&stale_path);
+        let res = client.connect().await;
+        assert!(matches!(res, Err(ClientError::ConnectionFailed(p, _)) if p == stale_path));
+    }
+
+    #[tokio::test]
+    async fn test_send_send_failed() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("send_fail.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+        let (closed_tx, closed_rx) = tokio::sync::oneshot::channel();
+
+        tokio::spawn(async move {
+            if let Ok((stream, _)) = listener.accept().await {
+                drop(stream);
+                let _ = closed_tx.send(());
+            }
+        });
+
+        let client = AgentClient::new(&socket_path);
+        let mut conn = client.connect().await.unwrap();
+        closed_rx.await.unwrap();
+
+        let res = conn.send(Request::Status).await;
+        assert!(matches!(res, Err(ClientError::SendFailed(_))));
+    }
+
+    #[tokio::test]
+    async fn test_send_receive_failed() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("recv_fail.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let _req: Request = read_message(&mut stream).await.unwrap();
+                drop(stream);
+            }
+        });
+
+        let client = AgentClient::new(&socket_path);
+        let mut conn = client.connect().await.unwrap();
+        let res = conn.send(Request::Status).await;
+        assert!(matches!(res, Err(ClientError::ReceiveFailed(_))));
+    }
+
+    #[tokio::test]
+    async fn test_call_agent_error() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("call_err.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let _req: Request = read_message(&mut stream).await.unwrap();
+                let resp = Response::error("unauthorized", "session expired");
+                write_message(&mut stream, &resp).await.unwrap();
+            }
+        });
+
+        let client = AgentClient::new(&socket_path);
+        let err = client.call(Request::Status).await.unwrap_err();
+        assert_eq!(err, ClientError::Unauthorized("session expired".into()));
+    }
+
+    #[tokio::test]
+    async fn test_call_ok_success() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("call_ok.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let _req: Request = read_message(&mut stream).await.unwrap();
+                let resp = Response::ok(dto::AgentStatus {
+                    locked: true,
+                    has_pin: true,
+                    ..Default::default()
+                });
+                write_message(&mut stream, &resp).await.unwrap();
+            }
+        });
+
+        let client = AgentClient::new(&socket_path);
+        let status: dto::AgentStatus = client.call_ok(Request::Status).await.unwrap();
+        assert!(status.locked);
+        assert!(status.has_pin);
+    }
+
+    #[tokio::test]
+    async fn test_call_ok_error() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("call_ok_err.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let _req: Request = read_message(&mut stream).await.unwrap();
+                let resp = Response::error("invalid_pin", "wrong pin");
+                write_message(&mut stream, &resp).await.unwrap();
+            }
+        });
+
+        let client = AgentClient::new(&socket_path);
+        let err = client
+            .call_ok::<dto::AgentStatus>(Request::Unlock {
+                pin: Some("0000".into()),
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err, ClientError::InvalidPin);
+    }
+
+    #[tokio::test]
+    async fn test_typed_convenience_methods() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("convenience.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+        let server = tokio::spawn(async move {
+            for _ in 0..9 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let req: Request = read_message(&mut stream).await.unwrap();
+                tx.send(req).unwrap();
+                let resp = Response::ok(serde_json::json!({ "ok": true }));
+                write_message(&mut stream, &resp).await.unwrap();
+            }
+        });
+
+        let client = AgentClient::new(&socket_path);
+        assert!(client.unlock(Some("1234".into())).await.unwrap().is_ok());
+        assert!(client.lock().await.unwrap().is_ok());
+        assert!(client.sync().await.unwrap().is_ok());
+        assert!(client
+            .sync_data(SyncPayload::default())
+            .await
+            .unwrap()
+            .is_ok());
+        assert!(client
+            .create_login("GitHub", "alice", "s3cr3t")
+            .await
+            .unwrap()
+            .is_ok());
+        assert!(client.delete_login("GitHub").await.unwrap().is_ok());
+        assert!(client.list_ssh_keys().await.unwrap().is_ok());
+        assert!(client.pin_set("1234").await.unwrap().is_ok());
+        assert!(client.pin_update("1234", "5678").await.unwrap().is_ok());
+
+        server.await.unwrap();
+
+        let mut received = Vec::new();
+        while let Ok(req) = rx.try_recv() {
+            received.push(req);
+        }
+        assert_eq!(
+            received,
+            vec![
+                Request::Unlock {
+                    pin: Some("1234".into()),
+                },
+                Request::Lock,
+                Request::Sync,
+                Request::SyncData(SyncPayload::default()),
+                Request::CreateLogin {
+                    name: "GitHub".into(),
+                    username: "alice".into(),
+                    password: "s3cr3t".into(),
+                },
+                Request::DeleteLogin {
+                    name: "GitHub".into(),
+                },
+                Request::ListSshKeys,
+                Request::PinSet { pin: "1234".into() },
+                Request::PinUpdate {
+                    old_pin: "1234".into(),
+                    new_pin: "5678".into(),
+                },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_into_inner() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("into_inner.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+
+        let server = tokio::spawn(async move {
+            let (_stream, _) = listener.accept().await.unwrap();
+        });
+
+        let client = AgentClient::new(&socket_path);
+        let conn = client.connect().await.unwrap();
+        let stream: UnixStream = conn.into_inner();
+        assert!(stream.peer_addr().is_ok());
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_send_ok_success() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("send_ok.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let _req: Request = read_message(&mut stream).await.unwrap();
+                let resp = Response::ok(dto::AgentStatus {
+                    locked: false,
+                    logged_in: true,
+                    ..Default::default()
+                });
+                write_message(&mut stream, &resp).await.unwrap();
+            }
+        });
+
+        let client = AgentClient::new(&socket_path);
+        let mut conn = client.connect().await.unwrap();
+        let status: dto::AgentStatus = conn.send_ok(Request::Status).await.unwrap();
+        assert!(!status.locked);
+        assert!(status.logged_in);
+    }
+
+    #[tokio::test]
+    async fn test_send_ok_error() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("send_ok_err.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let _req: Request = read_message(&mut stream).await.unwrap();
+                let resp = Response::error("not_found", "login missing");
+                write_message(&mut stream, &resp).await.unwrap();
+            }
+        });
+
+        let client = AgentClient::new(&socket_path);
+        let mut conn = client.connect().await.unwrap();
+        let err = conn
+            .send_ok::<dto::LoginDetail>(Request::GetLogin {
+                name: "unknown".into(),
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err, ClientError::NotFound("login missing".into()));
+    }
+
+    #[tokio::test]
+    async fn test_login_convenience_method() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let socket_path = temp_dir.path().join("login.sock");
+        let listener = UnixListener::bind(&socket_path).unwrap();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let req: Request = read_message(&mut stream).await.unwrap();
+            let _ = tx.send(req);
+            let resp = Response::ok(dto::LoginResult {
+                status: "logged_in".into(),
+                user: "user@example.com".into(),
+                two_factor_required: false,
+                providers: Vec::new(),
+                two_factor_token: None,
+                email_sent: false,
+            });
+            write_message(&mut stream, &resp).await.unwrap();
+        });
+
+        let client = AgentClient::new(&socket_path);
+        let request = dto::LoginRequest {
+            email: "user@example.com".into(),
+            password: "master-password".into(),
+            server: None,
+            apikey: false,
+            client_id: None,
+            client_secret: None,
+            pin: Some("1234".into()),
+            two_factor_provider: None,
+            two_factor_code: None,
+            two_factor_token: None,
+            send_email_code: false,
+            danger_accept_invalid_certs: None,
+        };
+
+        let response = client.login(request.clone()).await.unwrap();
+        assert!(response.is_ok());
+        assert_eq!(rx.await.unwrap(), Request::Login(request));
     }
 }

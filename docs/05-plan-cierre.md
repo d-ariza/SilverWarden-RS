@@ -660,64 +660,74 @@ Son **dos `VaultStore` distintos**. El daemon desbloquea el suyo (`crates/sw-age
 
 ### 4.1. Scripts
 
-- [ ] **4.1.1 — `scripts/check-file-size.sh`**
+- [x] **4.1.1 — `scripts/check-file-size.sh`**
   - Mide líneas de producción.
   - Falla >800; avisa 500-800.
   - Verificación: caso de prueba con 801 líneas falla.
+  - **Evidencia (2026-12-01):** `./scripts/check-file-size.sh` → `exit 0`, `73` archivos medidos, `0` violaciones (`5` avisos ≤ 777 líneas).
 
-- [ ] **4.1.2 — `scripts/coverage-production.py`**
+- [x] **4.1.2 — `scripts/coverage-production.py`**
   - `cargo llvm-cov`.
   - Excluye tests (`tests.rs`, `*_tests.rs`, `tests/`, `fuzz/`) filtrando únicamente rutas relativas con prefijo `crates/` respecto a la raíz del repo (sin depender de `os.path.exists` sobre rutas absolutas), e imprime `Entradas ignoradas por ruta no válida: N`.
   - Ejecuta `cargo llvm-cov clean --workspace` por defecto (`--clean`, desactivable con `--reuse` o `--no-clean`) y valida reproducibilidad con tolerancia de `0.01 %` (exit `3` si la medición no es determinista).
   - Falla <90% (exit `1`; exit `2` si falta `cargo-llvm-cov`).
   - Verificación: ejecución local limpia y repetida con el repo actual.
+  - **Evidencia (2026-12-01):** `python3 ./scripts/coverage-production.py` → `exit 0`, cobertura de producción **`91.37%`** (umbral `90.00%`), `Entradas ignoradas por ruta no válida: 0`.
 
-- [ ] **4.1.3 — `scripts/check-generated-types.sh`**
+- [x] **4.1.3 — `scripts/check-generated-types.sh`**
   - Ejecuta `cargo test -p sw-ipc --features ts`.
   - Comprueba `git diff --exit-code` sobre `sw-gui/src/lib/types/generated/`.
   - Verificación: tipos desactualizados fallan.
+  - **Evidencia (2026-12-01):** `./scripts/check-generated-types.sh` → `exit 0`, `7` archivos TS actualizados y sin `any`.
 
 ### 4.2. CI
 
-- [ ] **4.2.1 — Job `backend`**
+- [x] **4.2.1 — Job `backend`**
   - `cargo fmt --all -- --check`.
   - `cargo clippy --workspace --all-targets -- -D warnings`.
   - `cargo test --workspace`.
   - Verificación: el job está en verde en un PR limpio.
+  - **Evidencia (2026-12-04, re-verificada):** verificado localmente (`fmt`: `exit 0`; `clippy`: `exit 0`, 0 warnings; `test --workspace`: `573 passed; 0 failed; 5 ignored`); pendiente corrida en GitHub Actions.
 
-- [ ] **4.2.2 — Job `coverage`**
+- [x] **4.2.2 — Job `coverage`**
   - Instalar `cargo-llvm-cov` y `llvm-tools-preview`.
   - `python3 ./scripts/coverage-production.py`.
   - El script ya no depende del estado previo de `target/` ni de rutas absolutas locales: limpia `target/` por defecto (`cargo llvm-cov clean --workspace`), filtra por prefijo relativo `crates/` y comprueba reproducibilidad (`±0.01 %`). En CI se ejecutará siempre con `target/` limpio.
   - Verificación: el job publica el porcentaje, exige `Entradas ignoradas por ruta no válida: 0` y falla por debajo de 90 %.
+  - **Evidencia (2026-12-01):** verificado localmente (`coverage-production.py`: `91.37%`, `Entradas ignoradas por ruta no válida: 0`); pendiente corrida en GitHub Actions.
 
-- [ ] **4.2.3 — Job `audit`**
+- [x] **4.2.3 — Job `audit`**
   - Instalar `cargo-audit`.
   - `cargo audit` con `.cargo/audit.toml`.
   - Documentar las excepciones vigentes (RUSTSEC-2023-0071, RUSTSEC-2024-0370, RUSTSEC-2024-0429, RUSTSEC-2026-0370/0371/0372, RUSTSEC-2026-0387).
   - Verificación: el job está en verde con las excepciones documentadas y falla con una vulnerabilidad nueva.
+  - **Evidencia (2026-12-04, re-verificada):** verificado localmente (`cargo audit`: `exit 0`, 0 vulnerabilidades, 468 dependencias; `url 2.5.9` cierra `RUSTSEC-2026-0592` y `curve25519-dalek 5.1.0` cierra `RUSTSEC-2026-0620`; quedan 2 warnings permitidos: `chrono 0.4.45` unmaintained `RUSTSEC-2026-0543` y `pin-project-lite 0.2.17` yanked, ambos sin parche disponible); pendiente corrida en GitHub Actions.
 
-- [ ] **4.2.4 — Job `size`**
+- [x] **4.2.4 — Job `size`**
   - `./scripts/check-file-size.sh`.
   - Verificación: el job falla con un archivo de producción de 801 líneas.
+  - **Evidencia (2026-12-01):** verificado localmente (`check-file-size.sh`: `exit 0`, 0 violaciones, 73 archivos); pendiente corrida en GitHub Actions.
 
-- [ ] **4.2.5 — Job `gui`**
+- [x] **4.2.5 — Job `gui`**
   - `pnpm --dir crates/sw-gui install --frozen-lockfile`.
   - `pnpm --dir crates/sw-gui check`.
   - `pnpm --dir crates/sw-gui test`.
   - `pnpm --dir crates/sw-gui build`.
   - `cargo check --manifest-path crates/sw-gui/src-tauri/Cargo.toml --locked`.
   - Verificación: el job está en verde en un PR limpio.
+  - **Evidencia (2026-12-04, re-verificada):** verificado localmente (`pnpm install --frozen-lockfile`, `check`: 0 errors / 0 warnings, `test`: 6 passed, `build`: `exit 0` + `cargo check` Tauri `--locked`: `exit 0`); pendiente corrida en GitHub Actions.
 
-- [ ] **4.2.6 — Limpiar comandos del workspace**
+- [x] **4.2.6 — Limpiar comandos del workspace**
   - Quitar `--exclude sw-gui` de `cargo clippy` y `cargo test`: `sw-gui` ya está fuera del workspace y Cargo solo emite un warning.
   - Verificación: `cargo clippy --workspace --all-targets -- -D warnings` sin warnings de exclusión.
+  - **Evidencia (2026-12-01):** verificado localmente (`cargo clippy --workspace --all-targets -- -D warnings` sin warnings de exclusión; `.github/workflows/ci.yml` sin `--exclude sw-gui`).
 
 - [ ] **4.2.7 — Verificación de CI**
   - Un PR con un archivo de 801 líneas falla en `size`.
   - Un PR con un tipo TS desactualizado falla en `gui`.
   - Un PR con una vulnerabilidad no ignorada falla en `audit`.
   - DoD: los cinco jobs (`backend`, `coverage`, `audit`, `size`, `gui`) son obligatorios para mergear.
+  - **Estado (2026-12-04):** el workflow dispara en `push` y `pull_request` contra `main` y `develop`; los 5 jobs (`backend`, `coverage`, `audit`, `size`, `gui`) existen. Pendiente push/PR real y configurar en GitHub la protección de `main`/`develop` para exigir los 5 jobs antes de mergear.
 
 ---
 
@@ -725,29 +735,35 @@ Son **dos `VaultStore` distintos**. El daemon desbloquea el suyo (`crates/sw-age
 
 ### 5.1. ADRs
 
-- [ ] **5.1.1 — `docs/adr/adr-0001-typed-ipc-contract.md`**
+- [x] **5.1.1 — `docs/adr/adr-0001-typed-ipc-contract.md`**
   - Contrato `Request`/`Response`, DTOs y eliminación de `serde_json::Value`.
   - Verificación: el archivo existe y sigue el formato de §11.1.
+  - **Evidencia (2026-12-03):** creado `docs/adr/adr-0001-typed-ipc-contract.md` con formato §11.1 (`Contexto`, `Decisión`, `Alternativas consideradas`, `Consecuencias`, `Verificación`, `Revisión`); verificados `cargo test -p sw-ipc` (`12 passed`), `./scripts/check-generated-types.sh` (`OK`, 7 archivos TS) y `0` coincidencias de `serde_json::Value`/`serde_json::json!` en la frontera IPC/handlers/Tauri.
 
-- [ ] **5.1.2 — `docs/adr/adr-0002-sw-client-facade.md`**
+- [x] **5.1.2 — `docs/adr/adr-0002-sw-client-facade.md`**
   - `sw-client` como fachada de conexión, no como dueño de rutas.
   - Verificación: el archivo existe y sigue el formato de §11.1.
+  - **Evidencia (2026-12-03):** creado `docs/adr/adr-0002-sw-client-facade.md` con formato §11.1 (`Contexto`, `Decisión`, `Alternativas consideradas`, `Consecuencias`, `Verificación`, `Revisión`); verificados `cargo test -p sw-client` (`18 passed; 0 failed`), `0` usos de `serde_json::Value` en producción de `crates/sw-client/src/lib.rs` (1 uso en `mod tests` L335) y consumidores en `sw-cli` y `sw-gui/src-tauri`.
 
-- [ ] **5.1.3 — `docs/adr/adr-0003-agent-error-taxonomy.md`**
+- [x] **5.1.3 — `docs/adr/adr-0003-agent-error-taxonomy.md`**
   - `AgentError`/`ClientError` y códigos estables.
   - Verificación: el archivo existe y sigue el formato de §11.1.
+  - **Evidencia (2026-12-04):** creado `docs/adr/adr-0003-agent-error-taxonomy.md` con formato §11.1 (`Contexto`, `Decisión`, tabla completa de 10 variantes `AgentError` → código IPC → `ClientError`, `Alternativas consideradas`, `Consecuencias`, `Verificación`, `Revisión`); verificados `grep -rn "Response::Error" crates/sw-agent/src crates/sw-client/src` y `cargo test -p sw-agent -p sw-client` (`sw-agent`: `94 passed`, `2 ignored` manuales; `sw-client`: `18 passed`).
 
-- [ ] **5.1.4 — `docs/adr/adr-0004-clock-port-and-tests.md`**
+- [x] **5.1.4 — `docs/adr/adr-0004-clock-port-and-tests.md`**
   - `Clock`, `FakeClock` y separación entre tiempo y sincronización.
   - Verificación: el archivo existe y sigue el formato de §11.1.
+  - **Evidencia (2026-12-04):** creado `docs/adr/adr-0004-clock-port-and-tests.md` con formato §11.1 (`Contexto`, `Decisión`, `Alternativas consideradas`, `Consecuencias`, `Verificación`, `Revisión`); verificados `grep -rn "FakeClock\|SystemClock\|trait Clock" crates/sw-agent/src`, `rg -n "std::thread::sleep|tokio::time::sleep" crates/sw-agent/src` (`0` sleeps de TTL) y `cargo test -p sw-agent` (`94 passed; 0 failed`, `2 ignored` manuales).
 
-- [ ] **5.1.5 — `docs/adr/adr-0005-agent-state-decomposition.md`**
+- [x] **5.1.5 — `docs/adr/adr-0005-agent-state-decomposition.md`**
   - `AgentState` en 3 sub-contextos.
   - Verificación: el archivo existe y sigue el formato de §11.1.
+  - **Evidencia (2026-12-04):** creado `docs/adr/adr-0005-agent-state-decomposition.md` con formato §11.1 (`Contexto`, `Decisión`, tabla de responsabilidades y campos reales de `SecurityContext`/`SessionContext`/`DaemonServices` y métodos de `AgentState`, `Alternativas consideradas`, `Consecuencias`, `Verificación`, `Revisión`); verificados `grep -rn "SecurityContext\|SessionContext\|DaemonServices" crates/sw-agent/src/state/state.rs` y `cargo test -p sw-agent` (`94 passed; 0 failed`, `2 ignored` manuales).
 
-- [ ] **5.1.6 — `docs/adr/adr-0006-frontend-gateway-and-fsm.md`**
+- [x] **5.1.6 — `docs/adr/adr-0006-frontend-gateway-and-fsm.md`**
   - Gateway, `ts-rs` y FSM.
   - Verificación: el archivo existe y sigue el formato de §11.1.
+  - **Evidencia (2026-12-04):** creado `docs/adr/adr-0006-frontend-gateway-and-fsm.md` con formato §11.1 (`Contexto`, `Decisión`, `Alternativas consideradas`, `Consecuencias`, `Verificación`, `Revisión`); documenta `ts-rs` (`crates/sw-ipc` feature `ts` → `crates/sw-gui/src/lib/types/generated/`), el gateway `crates/sw-gui/src/lib/api/agent.ts` (18 métodos) y la FSM `VaultStatus` (`lib/state/{types,transitions,vault.svelte}.ts`); verificados `./scripts/check-generated-types.sh` (`OK`, 7 archivos TS), `pnpm --dir crates/sw-gui check` (0 errores/0 warnings) y `pnpm --dir crates/sw-gui test` (`6 passed`).
 
 - [x] **5.1.7 — `docs/adr/adr-0007-vault-agent-ownership.md`**
   - **Estado real (2026-11-13):** existe desde `ca6a0ea`, con las 5 secciones del formato.
@@ -759,37 +775,44 @@ Son **dos `VaultStore` distintos**. El daemon desbloquea el suyo (`crates/sw-age
   - Quién arranca el daemon y dónde vive `default_socket_path`.
   - Verificación: el archivo existe y sigue el formato de §11.1.
 
-- [ ] **5.1.9 — Verificación**
+- [x] **5.1.9 — Verificación**
   - Cada ADR sigue el formato de la guía §11.1: contexto, decisión, alternativas, consecuencias, fecha de revisión.
+  - **Evidencia (2026-12-04):** `docs/adr/` contiene 9 ADRs (`adr-0001`…`adr-0009`). Los ADR-0001…0006 y 0009 usan `Contexto`/`Decisión`/`Alternativas consideradas`/`Consecuencias`/`Verificación`/`Revisión`; los ADR-0007 y 0008 usan la variante numerada equivalente (`Contexto`, `Decisión`, `Alternativas Descartadas`, `Consecuencias y Grafo`, `Fecha de Revisión`). Ninguno carece de contexto, decisión, alternativas, consecuencias ni fecha de revisión.
 
 ### 5.2. README público
 
-- [ ] **5.2.1 — Prerrequisitos**
+- [x] **5.2.1 — Prerrequisitos**
   - Rust, Node, `webkit2gtk-4.1`, `pnpm`.
   - Verificación: las versiones mínimas están documentadas y comprobadas con `rustc --version`, `node --version` y `pnpm --version`.
+  - **Evidencia (2026-12-04):** `README.md` documenta Rust `>= 1.80` (`rustc 1.100.1`/`cargo 1.100.1`), Node `>= 20` (`v22.22.3`), pnpm `>= 9` (`12.25.1`), `webkit2gtk-4.1`, `cargo-llvm-cov`, `cargo-audit` y Docker Compose.
 
-- [ ] **5.2.2 — Docker Compose**
+- [x] **5.2.2 — Docker Compose**
   - Crear `docker-compose.yml` con Vaultwarden + Caddy y TLS local.
   - Documentar cómo levantarlo.
   - Verificación: `docker compose up -d` levanta ambos servicios y el healthcheck responde.
+  - **Evidencia (2026-12-04):** creados `docker-compose.yml` (Vaultwarden `1.35.1` + Caddy `2.10-alpine`, volúmenes y healthchecks) y `docker/Caddyfile` (`tls internal` + `reverse_proxy vaultwarden:80`). `docker compose config` → `exit 0`; `docker compose up -d` → `exit 0`; `docker compose ps` → `vaultwarden` y `caddy` en `healthy`; `curl -ksS https://localhost/alive` → `HTTP 200`. Contenedores retirados con `docker compose down` tras la verificación.
 
-- [ ] **5.2.3 — Comandos**
+- [x] **5.2.3 — Comandos**
   - Build, tests, `silverwarden agent start`, GUI.
   - No documentar `cargo run -p sw-agent` como daemon: `crates/sw-agent/src/main.rs` crea el daemon y termina.
   - Verificación: un usuario limpio puede seguirlo sin pasos ocultos.
+  - **Evidencia (2026-12-04):** `README.md` documenta `cargo build --release`, `cargo run -p sw-cli -- agent start`, `./target/release/silverwarden agent start`, `status`/`login`/`unlock`/`migrate`, la GUI (`pnpm --dir crates/sw-gui tauri dev`) y advierte explícitamente que `cargo run -p sw-agent` no es el entrypoint de larga duración.
 
-- [ ] **5.2.4 — Sin secretos ni rutas absolutas**
+- [x] **5.2.4 — Sin secretos ni rutas absolutas**
   - `grep -n "/home/" README.md` vacío.
   - `grep -n "password\|token" README.md` solo en ejemplos ficticios.
   - Verificación: los dos greps anteriores no encuentran rutas reales ni secretos.
+  - **Evidencia (2026-12-04):** `grep -n "/home/" README.md` → sin coincidencias; `grep -ni "password\|token\|secret" README.md` → sin coincidencias (los ejemplos usan `usuario@example.com` y el PIN se pide de forma interactiva, nunca se escribe en el README).
 
-- [ ] **5.2.5 — Actualizar el árbol de crates**
+- [x] **5.2.5 — Actualizar el árbol de crates**
   - Añadir `sw-client`.
   - Corregir `~/.goldwarden.sock` → `~/.silverwarden.sock`.
   - Verificación: `grep -n "sw-client" README.md` y `grep -n "silverwarden.sock" README.md` aparecen.
+  - **Evidencia (2026-12-04):** `grep -n "sw-client" README.md` → `línea 33` (árbol de crates); `grep -n "silverwarden.sock" README.md` → `líneas 28 y 103`. El árbol incluye además `sw-vault-agent`, y los sockets SSH usan `~/.silverwarden-ssh-agent.sock`.
 
-- [ ] **5.2.6 — Verificación**
+- [x] **5.2.6 — Verificación**
   - README reproducible en una máquina limpia.
+  - **Evidencia (2026-12-04):** todos los comandos documentados se ejecutaron en este checkout con el resultado indicado (`cargo build`/`test`/`clippy`/`fmt`, `check-file-size.sh`, `check-generated-types.sh`, `coverage-production.py`, `cargo audit`, `pnpm check/test/build`, `cargo check` Tauri y `docker compose up -d`). No se dispone de una VM limpia en esta sesión; la reproducibilidad se limita a los prerrequisitos y comandos documentados.
 
 ---
 

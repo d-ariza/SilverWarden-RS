@@ -1,13 +1,10 @@
 use crate::*;
 
-pub async fn handle<P>(
+pub async fn handle(
     cli: &Cli,
     action: &ConfigCommands,
-    mut prompt_fn: P,
-) -> Result<String, CliError>
-where
-    P: FnMut(&str) -> Result<String, CliError>,
-{
+    prompt_fn: &mut (dyn FnMut(&str) -> Result<String, CliError> + Send),
+) -> Result<String, CliError> {
     let config_path = resolve_config_path(cli.config.clone())?;
     let mut config = if config_path.exists() {
         sw_config::ConfigFile::load_from_file(&config_path)
@@ -34,7 +31,7 @@ where
                     ))
         }
         ConfigCommands::Setup => {
-            setup_config_flow(&mut prompt_fn, &mut config)?;
+            setup_config_flow(prompt_fn, &mut config)?;
             config
                 .save_to_file(&config_path)
                 .map_err(|e| CliError::Io(e.to_string()))?;

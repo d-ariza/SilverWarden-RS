@@ -1,7 +1,7 @@
 use crate::*;
 
 #[allow(clippy::too_many_arguments)]
-pub async fn handle<P>(
+pub async fn handle(
     cli: &Cli,
     email: &Option<String>,
     password: &Option<String>,
@@ -9,11 +9,8 @@ pub async fn handle<P>(
     apikey: &bool,
     client_id: &Option<String>,
     client_secret: &Option<String>,
-    mut prompt_fn: P,
-) -> Result<String, CliError>
-where
-    P: FnMut(&str) -> Result<String, CliError>,
-{
+    prompt_fn: &mut (dyn FnMut(&str) -> Result<String, CliError> + Send),
+) -> Result<String, CliError> {
     let socket_path = resolve_socket_path(cli.socket.clone())?;
     let config_path = resolve_config_path(cli.config.clone())?;
     let mut config = if config_path.exists() {

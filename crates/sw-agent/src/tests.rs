@@ -4105,3 +4105,994 @@ async fn test_contrato_agent_daemon_get_and_set_config_dtos() {
     assert_eq!(persisted.api_url, "https://api.updated.example");
     assert!(persisted.danger_accept_invalid_certs);
 }
+
+// ====================================================================
+// TAREA C.3 — Cobertura de sw-agent/src/lib.rs
+// ====================================================================
+
+#[test]
+fn test_agent_error_code_all_variants() {
+    assert_eq!(AgentError::Locked.code(), "locked");
+    assert_eq!(AgentError::InvalidPin.code(), "invalid_pin");
+    assert_eq!(AgentError::NotFound("item".into()).code(), "not_found");
+    assert_eq!(
+        AgentError::Unauthorized("denied".into()).code(),
+        "unauthorized"
+    );
+    assert_eq!(AgentError::ServerError("500".into()).code(), "server_error");
+    assert_eq!(AgentError::Validation("bad".into()).code(), "validation");
+    assert_eq!(AgentError::Io(std::io::Error::other("disk")).code(), "io");
+    assert_eq!(
+        AgentError::Ipc(sw_ipc::IpcError::Protocol("framing".into())).code(),
+        "ipc"
+    );
+    assert_eq!(
+        AgentError::SocketAlreadyInUse(PathBuf::from("/tmp/sw.sock")).code(),
+        "socket_in_use"
+    );
+    assert_eq!(AgentError::Other("misc".into()).code(), "agent_error");
+}
+
+#[test]
+fn test_agent_error_partial_eq_all_variants() {
+    let locked_a = AgentError::Locked;
+    let locked_b = AgentError::Locked;
+    assert_eq!(locked_a, locked_b);
+
+    let pin_a = AgentError::InvalidPin;
+    let pin_b = AgentError::InvalidPin;
+    assert_eq!(pin_a, pin_b);
+
+    assert_eq!(
+        AgentError::NotFound("a".into()),
+        AgentError::NotFound("a".into())
+    );
+    assert_ne!(
+        AgentError::NotFound("a".into()),
+        AgentError::NotFound("b".into())
+    );
+
+    assert_eq!(
+        AgentError::Unauthorized("x".into()),
+        AgentError::Unauthorized("x".into())
+    );
+    assert_ne!(
+        AgentError::Unauthorized("x".into()),
+        AgentError::Unauthorized("y".into())
+    );
+
+    assert_eq!(
+        AgentError::ServerError("e1".into()),
+        AgentError::ServerError("e1".into())
+    );
+    assert_ne!(
+        AgentError::ServerError("e1".into()),
+        AgentError::ServerError("e2".into())
+    );
+
+    assert_eq!(
+        AgentError::Validation("v1".into()),
+        AgentError::Validation("v1".into())
+    );
+    assert_ne!(
+        AgentError::Validation("v1".into()),
+        AgentError::Validation("v2".into())
+    );
+
+    assert_eq!(
+        AgentError::SocketAlreadyInUse(PathBuf::from("/a.sock")),
+        AgentError::SocketAlreadyInUse(PathBuf::from("/a.sock"))
+    );
+    assert_ne!(
+        AgentError::SocketAlreadyInUse(PathBuf::from("/a.sock")),
+        AgentError::SocketAlreadyInUse(PathBuf::from("/b.sock"))
+    );
+
+    assert_eq!(
+        AgentError::Other("m1".into()),
+        AgentError::Other("m1".into())
+    );
+    assert_ne!(
+        AgentError::Other("m1".into()),
+        AgentError::Other("m2".into())
+    );
+
+    // Fallback arm `_ => self.to_string() == other.to_string()`
+    assert_ne!(AgentError::Locked, AgentError::InvalidPin);
+    assert_eq!(
+        AgentError::Io(std::io::Error::other("same")),
+        AgentError::Io(std::io::Error::other("same"))
+    );
+    assert_ne!(
+        AgentError::Io(std::io::Error::other("one")),
+        AgentError::Io(std::io::Error::other("two"))
+    );
+}
+
+#[test]
+#[allow(clippy::cmp_owned)]
+fn test_agent_error_partial_eq_str() {
+    let pin_err = AgentError::InvalidPin;
+    assert!(pin_err == "PIN incorrecto");
+    assert!(pin_err == "incorrecto");
+    assert!(pin_err != "otro mensaje");
+
+    assert!(PartialEq::<str>::eq(&pin_err, "PIN incorrecto"));
+    assert!(PartialEq::<str>::eq(&pin_err, "PIN"));
+    assert!(!PartialEq::<str>::eq(&pin_err, "inexistente"));
+
+    assert!(pin_err == String::from("PIN incorrecto"));
+    assert!(pin_err == String::from("incorrecto"));
+    assert!(pin_err != String::from("inexistente"));
+
+    let other_err = AgentError::Other("agent_error".into());
+    assert!(other_err == "agent_error");
+    assert!(PartialEq::<str>::eq(&other_err, "agent_error"));
+    assert!(other_err == String::from("agent_error"));
+    assert!(other_err.contains("agent_error"));
+}
+
+#[tokio::test]
+async fn test_dispatch_request_sync() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    let valid_enc = "2.aXZfMTZfYnl0ZXNfbG9uZw==|Y2lwaGVydGV4dF9ieXRlcw==|bWFjXzMyX2J5dGVzX2xvbmdfaGFzaF9zdHJpbmchIQ==";
+    let sync_response = serde_json::json!({
+        "profile": {
+            "id": uuid::Uuid::new_v4().to_string(),
+            "name": "Sync User",
+            "email": "sync@example.com"
+        },
+        "folders": [],
+        "ciphers": [
+            {
+                "id": uuid::Uuid::new_v4().to_string(),
+                "type": 1,
+                "name": valid_enc,
+                "login": {
+                    "username": valid_enc,
+                    "password": valid_enc
+                }
+            }
+        ]
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/sync"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&sync_response))
+        .mount(&server)
+        .await;
+
+    let (mut state, _tmp) = temp_state();
+    state.session.is_locked = false;
+    state.services.api_client = Some(mock_api_client(&server.uri()));
+    let ctx = test_ctx();
+
+    // Typed dispatch_request(Request::Sync)
+    let resp = AgentDaemon::dispatch_request(&mut state, &ctx, Request::Sync).await;
+    match resp {
+        Response::Ok(data) => {
+            let result: sw_ipc::SyncResult = data.deserialize_into().unwrap();
+            assert_eq!(result.status, "synced");
+            assert_eq!(result.total, 1);
+            assert_eq!(result.logins, 1);
+        }
+        other => panic!("Esperaba Response::Ok para Request::Sync, recibido: {other:?}"),
+    }
+
+    // Registry Sync con payload Null (cubre rama is_null -> SyncPayload::default())
+    let registry = default_registry();
+    let reg_res = registry
+        .execute("Sync", &mut state, &ctx, &serde_json::Value::Null)
+        .await
+        .expect("registry Sync con payload null debe tener éxito");
+    assert_eq!(reg_res["status"], "synced");
+}
+
+#[tokio::test]
+async fn test_dispatch_request_sync_data_invalid() {
+    let (mut state, _tmp) = temp_state();
+    let ctx = test_ctx();
+    let registry = default_registry();
+
+    // Payload inválido (no es objeto SyncPayload) en ActionsRegistry::execute("SyncData")
+    let err = registry
+        .execute("SyncData", &mut state, &ctx, &serde_json::json!(12345))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "validation");
+    assert!(err.contains("Error deserializando SyncData"));
+
+    // Payload inválido vía dispatch_request -> Response::Error de deserialización
+    let invalid_payload = SyncPayload {
+        ciphers: Some(serde_json::json!("not_a_list")),
+        ..Default::default()
+    };
+    let resp =
+        AgentDaemon::dispatch_request(&mut state, &ctx, Request::SyncData(invalid_payload)).await;
+    match resp {
+        Response::Error { code, message } => {
+            assert_eq!(code, "validation");
+            assert!(message.contains("Error deserializando SyncData"));
+        }
+        other => panic!("Esperaba Response::Error para SyncData inválido, recibido: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_dispatch_request_reload_vault_invalid() {
+    let (mut state, _tmp) = temp_state();
+    let ctx = test_ctx();
+    let registry = default_registry();
+
+    // Payload inválido en ActionsRegistry::execute("ReloadVault")
+    let err = registry
+        .execute(
+            "ReloadVault",
+            &mut state,
+            &ctx,
+            &serde_json::json!("invalid_payload"),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "validation");
+    assert!(err.contains("Error deserializando SyncData"));
+
+    // ReloadVault con payload inválido vía dispatch_request -> Response::Error
+    let invalid_payload = SyncPayload {
+        ciphers: Some(serde_json::json!("not_a_list")),
+        ..Default::default()
+    };
+    let resp =
+        AgentDaemon::dispatch_request(&mut state, &ctx, Request::ReloadVault(invalid_payload))
+            .await;
+    match resp {
+        Response::Error { code, message } => {
+            assert_eq!(code, "validation");
+            assert!(message.contains("Error deserializando SyncData"));
+        }
+        other => panic!("Esperaba Response::Error para ReloadVault inválido, recibido: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_dispatch_request_get_login() {
+    let (mut state, _tmp) = temp_state();
+    let (agent, key) = test_agent(61);
+    agent.unlock(key.try_clone().unwrap()).await;
+    agent
+        .vault()
+        .insert(encrypted_login("GitHub", "octocat", "s3cr3t!", &key))
+        .await;
+    state.services.vault_agent = agent;
+    state.session.is_locked = false;
+    let ctx = test_ctx();
+
+    let resp = AgentDaemon::dispatch_request(
+        &mut state,
+        &ctx,
+        Request::GetLogin {
+            name: "GitHub".to_string(),
+        },
+    )
+    .await;
+    match resp {
+        Response::Ok(data) => {
+            let detail: sw_ipc::LoginDetail = data.deserialize_into().unwrap();
+            assert_eq!(detail.name, "GitHub");
+            assert_eq!(detail.username, "octocat");
+            assert_eq!(detail.password, "s3cr3t!");
+        }
+        other => panic!("Esperaba Response::Ok para Request::GetLogin, recibido: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_dispatch_request_delete_login() {
+    let (mut state, _tmp) = temp_state();
+    let (agent, key) = test_agent(62);
+    agent.unlock(key.try_clone().unwrap()).await;
+    agent
+        .vault()
+        .insert(encrypted_login("LegacyApp", "user1", "pass1", &key))
+        .await;
+    state.services.vault_agent = agent.clone();
+    state.session.is_locked = false;
+    let ctx = test_ctx();
+
+    assert_eq!(agent.vault().all().await.len(), 1);
+    let resp = AgentDaemon::dispatch_request(
+        &mut state,
+        &ctx,
+        Request::DeleteLogin {
+            name: "LegacyApp".to_string(),
+        },
+    )
+    .await;
+    match resp {
+        Response::Ok(ResponseData::Ack(sw_ipc::OperationAck::LoginDeleted { status, name })) => {
+            assert_eq!(status, "deleted");
+            assert_eq!(name, "LegacyApp");
+        }
+        other => panic!(
+            "Esperaba Response::Ok(LoginDeleted) para Request::DeleteLogin, recibido: {other:?}"
+        ),
+    }
+    assert_eq!(agent.vault().all().await.len(), 0);
+}
+
+#[tokio::test]
+async fn test_dispatch_request_pin_update() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let mut state = AgentState::new(
+        ConfigFile {
+            device_uuid: "pin-update-uuid".to_string(),
+            ..Default::default()
+        },
+        Arc::new(VaultAgentServer::default()),
+    )
+    .with_config_directory(temp_dir.path());
+    let ctx = test_ctx();
+
+    let set_resp = AgentDaemon::dispatch_request(
+        &mut state,
+        &ctx,
+        Request::PinSet {
+            pin: "old_pin_123".to_string(),
+        },
+    )
+    .await;
+    assert!(set_resp.is_ok());
+
+    let update_resp = AgentDaemon::dispatch_request(
+        &mut state,
+        &ctx,
+        Request::PinUpdate {
+            old_pin: "old_pin_123".to_string(),
+            new_pin: "new_pin_456".to_string(),
+        },
+    )
+    .await;
+    match update_resp {
+        Response::Ok(data) => {
+            let res: sw_ipc::PinChangeResult = data.deserialize_into().unwrap();
+            assert_eq!(res.status, "pin_updated");
+        }
+        other => panic!("Esperaba Response::Ok para Request::PinUpdate, recibido: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_dispatch_request_get_config() {
+    let (mut state, _tmp) = temp_state();
+    state.services.config.api_url = "https://api.example.test".to_string();
+    state.services.config.identity_url = "https://id.example.test".to_string();
+    state.services.config.notifications_url = "https://notif.example.test".to_string();
+    let ctx = test_ctx();
+
+    let resp = AgentDaemon::dispatch_request(&mut state, &ctx, Request::GetConfig).await;
+    match resp {
+        Response::Ok(data) => {
+            let view: sw_ipc::ConfigView = data.deserialize_into().unwrap();
+            assert_eq!(view.api_url, "https://api.example.test");
+            assert_eq!(view.identity_url, "https://id.example.test");
+            assert_eq!(view.notifications_url, "https://notif.example.test");
+        }
+        other => panic!("Esperaba Response::Ok para Request::GetConfig, recibido: {other:?}"),
+    }
+
+    // También cubrir handler GetConfig en default_registry
+    let registry = default_registry();
+    let reg_val = registry
+        .execute("GetConfig", &mut state, &ctx, &serde_json::Value::Null)
+        .await
+        .expect("registry GetConfig debe tener éxito");
+    assert_eq!(reg_val["api_url"], "https://api.example.test");
+}
+
+#[tokio::test]
+async fn test_dispatch_request_set_config() {
+    let (mut state, _tmp) = temp_state();
+    let ctx = test_ctx();
+    let view = sw_ipc::ConfigView {
+        api_url: "https://api.new.test".to_string(),
+        identity_url: "https://id.new.test".to_string(),
+        notifications_url: "https://notif.new.test".to_string(),
+        danger_accept_invalid_certs: true,
+    };
+
+    let resp =
+        AgentDaemon::dispatch_request(&mut state, &ctx, Request::SetConfig(view.clone())).await;
+    match resp {
+        Response::Ok(data) => {
+            let returned: sw_ipc::ConfigView = data.deserialize_into().unwrap();
+            assert_eq!(returned, view);
+        }
+        other => panic!("Esperaba Response::Ok para Request::SetConfig, recibido: {other:?}"),
+    }
+
+    // También cubrir handler SetConfig en default_registry (éxito y error de deserialización)
+    let registry = default_registry();
+    let view2 = sw_ipc::ConfigView {
+        api_url: "https://api.reg.test".to_string(),
+        identity_url: "https://id.reg.test".to_string(),
+        notifications_url: "https://notif.reg.test".to_string(),
+        danger_accept_invalid_certs: false,
+    };
+    let reg_ok = registry
+        .execute(
+            "SetConfig",
+            &mut state,
+            &ctx,
+            &serde_json::to_value(&view2).unwrap(),
+        )
+        .await
+        .expect("registry SetConfig debe tener éxito");
+    assert_eq!(reg_ok["api_url"], "https://api.reg.test");
+
+    let reg_err = registry
+        .execute("SetConfig", &mut state, &ctx, &serde_json::json!(42))
+        .await
+        .unwrap_err();
+    assert_eq!(reg_err.code(), "validation");
+    assert!(reg_err.contains("ConfigView inválido"));
+}
+
+#[tokio::test]
+async fn test_check_and_prepare_socket_orphan() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let socket_path = temp_dir.path().join("orphan_c3.sock");
+    std::fs::write(&socket_path, b"stale socket file").unwrap();
+    assert!(socket_path.exists());
+
+    let res = check_and_prepare_socket(&socket_path).await;
+    assert!(res.is_ok());
+    assert!(!socket_path.exists());
+}
+
+#[tokio::test]
+async fn test_check_and_prepare_socket_in_use() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let socket_path = temp_dir.path().join("in_use_c3.sock");
+    let _listener = tokio::net::UnixListener::bind(&socket_path).unwrap();
+
+    let err = check_and_prepare_socket(&socket_path).await.unwrap_err();
+    assert_eq!(err, AgentError::SocketAlreadyInUse(socket_path.clone()));
+    assert_eq!(err.code(), "socket_in_use");
+}
+
+#[tokio::test]
+async fn test_handle_logind_event_prepare_for_sleep() {
+    let (mut state, _tmp) = temp_state();
+    let (agent, key) = test_agent(63);
+    agent.unlock(key).await;
+    state.services.vault_agent = agent.clone();
+    state.session.is_locked = false;
+    state.security.pin_cache.store(&[7u8; 32]);
+    let mock_notifier = Arc::new(sw_notify::MockNotifier::new());
+    state.security.notifier = mock_notifier.clone();
+    let state_arc = Arc::new(RwLock::new(state));
+
+    assert!(state_arc.read().await.security.pin_cache.is_valid());
+    handle_logind_event(&state_arc, LogindEvent::PrepareForSleep(true)).await;
+
+    let guard = state_arc.read().await;
+    assert!(guard.session.is_locked);
+    assert!(!guard.security.pin_cache.is_valid());
+    drop(guard);
+    assert!(agent.get_symmetric_key().await.is_none());
+    assert_eq!(
+        mock_notifier.notifications(),
+        vec![(
+            "SilverWarden".to_string(),
+            "Bóveda bloqueada por suspensión del sistema".to_string()
+        )]
+    );
+}
+
+#[tokio::test]
+async fn test_handle_logind_event_lock() {
+    let (mut state, _tmp) = temp_state();
+    let (agent, key) = test_agent(64);
+    agent.unlock(key).await;
+    state.services.vault_agent = agent.clone();
+    state.session.is_locked = false;
+    state.security.pin_cache.store(&[9u8; 32]);
+    let mock_notifier = Arc::new(sw_notify::MockNotifier::new());
+    state.security.notifier = mock_notifier.clone();
+    let state_arc = Arc::new(RwLock::new(state));
+
+    handle_logind_event(&state_arc, LogindEvent::Lock).await;
+
+    let guard = state_arc.read().await;
+    assert!(guard.session.is_locked);
+    assert!(!guard.security.pin_cache.is_valid());
+    drop(guard);
+    assert!(agent.get_symmetric_key().await.is_none());
+    assert_eq!(
+        mock_notifier.notifications(),
+        vec![(
+            "SilverWarden".to_string(),
+            "Bóveda bloqueada por bloqueo de pantalla".to_string()
+        )]
+    );
+}
+
+#[tokio::test]
+async fn test_spawn_idle_monitor_locks_after_ttl() {
+    use crate::ports::FakeClock;
+
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let fake_clock = Arc::new(FakeClock::new());
+    let (agent, key) = test_agent(65);
+    agent.unlock(key).await;
+
+    let mut state = AgentState::new(ConfigFile::default(), agent.clone())
+        .with_config_directory(temp_dir.path())
+        .with_clock(fake_clock.clone());
+    state.session.is_locked = false;
+    state.security.pin_cache.store(&[11u8; 32]);
+    state.services.config.runtime_config.idle_ttl_secs = 10;
+    let mock_notifier = Arc::new(sw_notify::MockNotifier::new());
+    state.security.notifier = mock_notifier.clone();
+    state.touch_activity().await;
+
+    let state_arc = Arc::new(RwLock::new(state));
+    fake_clock.advance(Duration::from_secs(15));
+
+    let (shutdown_tx, _) = tokio::sync::broadcast::channel(1);
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let handle = spawn_idle_monitor(
+        state_arc.clone(),
+        shutdown_tx.subscribe(),
+        Duration::from_millis(10),
+        Some(ready_tx),
+    );
+
+    ready_rx.await.unwrap();
+    let _ = shutdown_tx.send(());
+    let _ = handle.await;
+
+    let guard = state_arc.read().await;
+    assert!(guard.session.is_locked);
+    assert!(!guard.security.pin_cache.is_valid());
+    drop(guard);
+    assert!(agent.get_symmetric_key().await.is_none());
+    assert_eq!(
+        mock_notifier.notifications(),
+        vec![(
+            "SilverWarden".to_string(),
+            "Bóveda bloqueada por inactividad".to_string()
+        )]
+    );
+}
+
+// ====================================================================
+// SW-065 — Login gráfico + 2FA
+// ====================================================================
+
+fn login_request(server: &str, email: &str, password: &str) -> sw_ipc::dto::LoginRequest {
+    sw_ipc::dto::LoginRequest {
+        email: email.to_string(),
+        password: password.to_string(),
+        server: Some(server.to_string()),
+        apikey: false,
+        client_id: None,
+        client_secret: None,
+        pin: None,
+        two_factor_provider: None,
+        two_factor_code: None,
+        two_factor_token: None,
+        send_email_code: false,
+        danger_accept_invalid_certs: None,
+    }
+}
+
+/// Mounts a successful prelogin + token pair and returns the 64-byte symmetric key.
+async fn mock_login_success(server: &wiremock::MockServer, email: &str, password: &str) -> Vec<u8> {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let kdf = sw_crypto::KdfConfig {
+        kdf_type: sw_crypto::KdfType::Pbkdf2,
+        iterations: 100_000,
+        memory: None,
+        parallelism: None,
+    };
+    let master = sw_crypto::derive_master_key(password.as_bytes(), email, &kdf).unwrap();
+    let stretched = sw_crypto::stretch_key(&master).unwrap();
+    let sym_key = vec![7u8; 64];
+    let enc_key = sw_crypto::encrypt_with_to_string(
+        &sym_key,
+        sw_crypto::EncStringType::AesCbc256HmacSha256B64,
+        &stretched,
+    )
+    .unwrap();
+
+    Mock::given(method("POST"))
+        .and(path("/identity/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100_000
+        })))
+        .mount(server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/identity/connect/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "access_token": "access-token",
+            "expires_in": 3600,
+            "token_type": "Bearer",
+            "refresh_token": "refresh-token",
+            "Key": enc_key
+        })))
+        .mount(server)
+        .await;
+
+    sym_key
+}
+
+#[tokio::test]
+async fn test_handle_login_password_success_persists_session() {
+    let server = wiremock::MockServer::start().await;
+    let email = "user@example.com";
+    let password = "master-password";
+    let sym_key = mock_login_success(&server, email, password).await;
+
+    let (mut state, tmp) = temp_state();
+    let mut req = login_request(&server.uri(), email, password);
+    req.pin = Some("1234".to_string());
+
+    let res = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect("login should succeed");
+
+    assert_eq!(res.status, "logged_in");
+    assert!(!res.two_factor_required);
+    assert_eq!(res.user, email);
+    assert!(!state.session.is_locked);
+    assert!(state.session.has_pin);
+    assert!(state.services.api_client.is_some());
+    assert!(!state.services.config.encrypted_token.is_empty());
+
+    let key = state.security.pin_cache.get().expect("pin cached");
+    let token = state
+        .services
+        .config
+        .decrypt_token(&key)
+        .expect("decrypt token");
+    assert_eq!(token.access_token, "access-token");
+
+    let config_path = state.config_path().expect("config path");
+    assert!(config_path.exists(), "config file should be persisted");
+
+    let vault_key = state
+        .services
+        .vault_agent
+        .get_symmetric_key()
+        .await
+        .expect("vault agent unlocked");
+    assert_eq!(vault_key.bytes().as_slice(), sym_key.as_slice());
+
+    drop(tmp);
+}
+
+#[tokio::test]
+async fn test_handle_login_requires_two_factor() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let server = wiremock::MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/identity/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100_000
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/identity/connect/token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
+            "TwoFactorProviders": [0, 1],
+            "TwoFactorToken": "challenge-token"
+        })))
+        .mount(&server)
+        .await;
+
+    let (mut state, _tmp) = temp_state();
+    let req = login_request(&server.uri(), "user@example.com", "master-password");
+
+    let res = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect("2FA challenge is not an error");
+
+    assert_eq!(res.status, "two_factor_required");
+    assert!(res.two_factor_required);
+    assert_eq!(res.providers, vec![0, 1]);
+    assert_eq!(res.two_factor_token.as_deref(), Some("challenge-token"));
+    assert!(!res.email_sent);
+    assert!(state.session.is_locked);
+}
+
+#[tokio::test]
+async fn test_handle_login_two_factor_totp_success() {
+    let server = wiremock::MockServer::start().await;
+    let email = "user@example.com";
+    let password = "master-password";
+    mock_login_success(&server, email, password).await;
+
+    let (mut state, _tmp) = temp_state();
+    let mut req = login_request(&server.uri(), email, password);
+    req.pin = Some("1234".to_string());
+    req.two_factor_provider = Some(0);
+    req.two_factor_code = Some("123456".to_string());
+    req.two_factor_token = Some("challenge-token".to_string());
+
+    let res = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect("2FA login should succeed");
+
+    assert_eq!(res.status, "logged_in");
+    assert!(!res.two_factor_required);
+    assert!(!state.session.is_locked);
+}
+
+#[tokio::test]
+async fn test_handle_login_send_email_code() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let server = wiremock::MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/two-factor/send-email-login"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+
+    let (mut state, _tmp) = temp_state();
+    let mut req = login_request(&server.uri(), "user@example.com", "master-password");
+    req.send_email_code = true;
+    req.two_factor_token = Some("challenge-token".to_string());
+
+    let res = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect("email code should be sent");
+
+    assert_eq!(res.status, "two_factor_required");
+    assert!(res.two_factor_required);
+    assert!(res.email_sent);
+    assert_eq!(res.providers, vec![1]);
+    assert_eq!(res.two_factor_token.as_deref(), Some("challenge-token"));
+}
+
+#[tokio::test]
+async fn test_handle_login_rate_limit() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let server = wiremock::MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/identity/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100_000
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/identity/connect/token"))
+        .respond_with(ResponseTemplate::new(429))
+        .mount(&server)
+        .await;
+
+    let (mut state, _tmp) = temp_state();
+    let req = login_request(&server.uri(), "user@example.com", "master-password");
+
+    let err = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect_err("429 should fail");
+    assert_eq!(err, AgentError::RateLimit);
+}
+
+#[tokio::test]
+async fn test_handle_login_invalid_credentials() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let server = wiremock::MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/identity/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100_000
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/identity/connect/token"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+
+    let (mut state, _tmp) = temp_state();
+    let req = login_request(&server.uri(), "user@example.com", "wrong-password");
+
+    let err = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect_err("401 should fail");
+    match err {
+        AgentError::Unauthorized(message) => {
+            assert!(message.contains("Credenciales inválidas"));
+        }
+        other => panic!("expected Unauthorized, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_handle_login_existing_pin_rejects_wrong_pin() {
+    let server = wiremock::MockServer::start().await;
+    let email = "user@example.com";
+    let password = "master-password";
+    mock_login_success(&server, email, password).await;
+
+    let (mut state, _tmp) = temp_state();
+    let correct_key = sw_config::derive_config_key_with_params(
+        "correct-pin",
+        &state.services.config.device_uuid,
+        AGENT_KDF_MEMORY_KIB,
+    )
+    .unwrap();
+    state.services.config.config_key_hash = sw_config::hash_config_key(&correct_key);
+    state.session.has_pin = true;
+
+    let mut req = login_request(&server.uri(), email, password);
+    req.pin = Some("wrong-pin".to_string());
+
+    let err = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect_err("wrong PIN should fail");
+    assert_eq!(err, AgentError::InvalidPin);
+}
+
+#[tokio::test]
+async fn test_handle_login_requires_pin_when_cache_is_empty() {
+    let server = wiremock::MockServer::start().await;
+    let email = "user@example.com";
+    let password = "master-password";
+    mock_login_success(&server, email, password).await;
+
+    let (mut state, _tmp) = temp_state();
+    let correct_key = sw_config::derive_config_key_with_params(
+        "correct-pin",
+        &state.services.config.device_uuid,
+        AGENT_KDF_MEMORY_KIB,
+    )
+    .unwrap();
+    state.services.config.config_key_hash = sw_config::hash_config_key(&correct_key);
+    state.session.has_pin = true;
+
+    let req = login_request(&server.uri(), email, password);
+
+    let err = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect_err("missing PIN should fail");
+    match err {
+        AgentError::Validation(message) => assert!(message.contains("PIN")),
+        other => panic!("expected Validation, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_handle_login_api_key_success() {
+    let server = wiremock::MockServer::start().await;
+    let email = "user@example.com";
+    let password = "master-password";
+    mock_login_success(&server, email, password).await;
+
+    let (mut state, _tmp) = temp_state();
+    let mut req = login_request(&server.uri(), email, password);
+    req.apikey = true;
+    req.client_id = Some("user.00000000-0000-0000-0000-000000000000".to_string());
+    req.client_secret = Some("api-client-secret".to_string());
+    req.pin = Some("1234".to_string());
+
+    let res = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect("API key login should succeed");
+
+    assert_eq!(res.status, "logged_in");
+    assert!(!res.two_factor_required);
+    assert!(!state.session.is_locked);
+    assert!(!state.services.config.encrypted_client_id.is_empty());
+    assert!(!state.services.config.encrypted_client_secret.is_empty());
+}
+
+#[tokio::test]
+async fn test_handle_login_then_restart_unlock_with_pin() {
+    let server = wiremock::MockServer::start().await;
+    let email = "user@example.com";
+    let password = "master-password";
+    mock_login_success(&server, email, password).await;
+
+    let (mut state, tmp) = temp_state();
+    let mut req = login_request(&server.uri(), email, password);
+    req.pin = Some("1234".to_string());
+    let config_path = state.config_path().expect("config path");
+    handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect("login should succeed");
+    drop(state);
+
+    // Simulate an agent restart: load the persisted config from disk.
+    let disk_cfg: ConfigFile =
+        serde_json::from_str(&std::fs::read_to_string(&config_path).expect("read config"))
+            .expect("parse config");
+    let (agent, _) = test_agent(42);
+    let mut restarted = AgentState::new(disk_cfg, agent).with_config_directory(tmp.path());
+    let ack = handle_unlock_pin(&mut restarted, &test_ctx(), Some("1234"), None, None)
+        .await
+        .expect("unlock with PIN should succeed after restart");
+    match &ack {
+        sw_ipc::dto::OperationAck::Status { status, .. } => assert_eq!(status, "unlocked"),
+        other => panic!("expected unlocked ack, got {other:?}"),
+    }
+    assert!(!restarted.session.is_locked);
+    assert!(restarted.session.has_pin);
+
+    let key = restarted
+        .security
+        .pin_cache
+        .get()
+        .expect("pin should be cached after unlock");
+    let token = restarted
+        .services
+        .config
+        .decrypt_token(&key)
+        .expect("token should decrypt after restart");
+    assert_eq!(token.access_token, "access-token");
+
+    drop(tmp);
+}
+
+#[tokio::test]
+async fn test_handle_login_invalid_two_factor_code() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let server = wiremock::MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/identity/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100_000
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/identity/connect/token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
+            "message": "invalid code"
+        })))
+        .mount(&server)
+        .await;
+
+    let (mut state, _tmp) = temp_state();
+    let mut req = login_request(&server.uri(), "user@example.com", "master-password");
+    req.two_factor_provider = Some(0);
+    req.two_factor_code = Some("000000".to_string());
+    req.two_factor_token = Some("challenge-token".to_string());
+
+    let err = handle_login(&mut state, &test_ctx(), req)
+        .await
+        .expect_err("invalid code should fail");
+    match err {
+        AgentError::Unauthorized(message) => {
+            assert!(message.contains("código de verificación"));
+        }
+        other => panic!("expected Unauthorized, got {other:?}"),
+    }
+}

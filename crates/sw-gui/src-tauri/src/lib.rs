@@ -1,6 +1,7 @@
 use sw_client::{AgentClient, ClientError};
 use sw_ipc::dto::{
-    AgentStatus, ConfigView, LoginDetail, LoginSummary, PinChangeResult, SshKeySummary, SyncResult,
+    AgentStatus, ConfigView, LoginDetail, LoginRequest, LoginResult, LoginSummary,
+    PinChangeResult, SshKeySummary, SyncResult,
 };
 use tauri::Emitter;
 use tauri::Manager;
@@ -123,6 +124,11 @@ async fn unlock_vault(pin: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn login(request: LoginRequest) -> Result<LoginResult, String> {
+    call_agent(sw_client::Request::Login(request)).await
+}
+
+#[tauri::command]
 async fn lock_vault() -> Result<String, String> {
     let client = get_agent_client()?;
     client.lock().await.map_err(map_client_error)?;
@@ -237,6 +243,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_agent_status,
             unlock_vault,
+            login,
             lock_vault,
             list_logins,
             sync_vault,

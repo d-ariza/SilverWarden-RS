@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AgentStatus } from '$lib/types/generated/AgentStatus';
 import type { ConfigView } from '$lib/types/generated/ConfigView';
 import type { LoginDetail } from '$lib/types/generated/LoginDetail';
+import type { LoginRequest } from '$lib/types/generated/LoginRequest';
+import type { LoginResult } from '$lib/types/generated/LoginResult';
 import type { LoginSummary } from '$lib/types/generated/LoginSummary';
 import type { PinChangeResult } from '$lib/types/generated/PinChangeResult';
 import type { SshKeySummary } from '$lib/types/generated/SshKeySummary';
@@ -18,6 +20,10 @@ export const agent = {
 
   unlock(pin: string): Promise<string> {
     return invoke<string>('unlock_vault', { pin });
+  },
+
+  login(request: LoginRequest): Promise<LoginResult> {
+    return invoke<LoginResult>('login', { request });
   },
 
   lock(): Promise<string> {

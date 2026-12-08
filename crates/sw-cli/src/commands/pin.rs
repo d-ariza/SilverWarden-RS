@@ -1,13 +1,10 @@
 use crate::*;
 
-pub async fn handle<P>(
+pub async fn handle(
     cli: &Cli,
     action: &PinCommands,
-    mut prompt_fn: P,
-) -> Result<String, CliError>
-where
-    P: FnMut(&str) -> Result<String, CliError>,
-{
+    prompt_fn: &mut (dyn FnMut(&str) -> Result<String, CliError> + Send),
+) -> Result<String, CliError> {
     let socket_path = resolve_socket_path(cli.socket.clone())?;
     match action {
         PinCommands::Set { pin } => {

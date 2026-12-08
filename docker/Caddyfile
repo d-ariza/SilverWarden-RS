@@ -1,0 +1,10 @@
+{
+	# CA local para desarrollo. El cliente debe confiar en ella o usar --insecure.
+	local_certs
+}
+
+https://localhost {
+	tls internal
+	encode zstd gzip
+	reverse_proxy vaultwarden:80
+}

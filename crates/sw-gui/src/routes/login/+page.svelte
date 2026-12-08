@@ -33,6 +33,11 @@
       (vaultState.status.state === "error" ? vaultState.status.message : "")
   );
 
+  let requiresSetup = $derived(
+    vaultState.status.state === "needs_setup" ||
+      vaultState.status.state === "logged_out"
+  );
+
   let agentStatusText = $derived.by(() => {
     switch (vaultState.status.state) {
       case "disconnected":
@@ -158,19 +163,32 @@
           <p>El demonio <code>sw-agent</code> no responde. Inícialo y pulsa refrescar para desbloquear.</p>
         </div>
       </div>
-    {:else if vaultState.status.state === "logged_out" || vaultState.status.state === "needs_setup"}
+    {:else if requiresSetup}
       <div class="state-banner info" role="status">
         <AlertCircle size={18} color="var(--color-primary)" />
         <div>
           <strong>Sesión no iniciada</strong>
           <p>
-            Completa la configuración inicial en <a href="/setup">Configuración</a> o ajusta tu servidor en
-            <a href="/settings">Ajustes</a>.
+            {vaultState.status.state === "needs_setup"
+              ? "Aún no has configurado SilverWarden en este equipo."
+              : "Tu sesión de Bitwarden ha caducado."}
+            Inicia sesión de nuevo para continuar.
           </p>
         </div>
       </div>
     {/if}
 
+    {#if requiresSetup}
+      <div class="form-actions">
+        <button
+          type="button"
+          class="btn btn-primary"
+          onclick={() => goto("/setup")}
+        >
+          Ir a Configuración
+        </button>
+      </div>
+    {:else}
     <form class="login-form" onsubmit={(e) => { e.preventDefault(); handleUnlock(); }}>
       <div class="input-group">
         <label for="pin-input">PIN de Desbloqueo</label>
@@ -237,6 +255,7 @@
         </button>
       </div>
     </form>
+    {/if}
 
     <div class="footer-links">
       <button
@@ -356,11 +375,6 @@
     margin: var(--space-1) 0 0 0;
     color: var(--color-text-muted);
     line-height: 1.4;
-  }
-
-  .state-banner a {
-    color: var(--color-primary);
-    font-weight: 500;
   }
 
   .refresh-btn {

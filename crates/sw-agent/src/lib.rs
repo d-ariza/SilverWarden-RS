@@ -36,6 +36,8 @@ pub enum AgentError {
     ServerError(String),
     #[error("Error de validación: {0}")]
     Validation(String),
+    #[error("Demasiados intentos. Espera unos minutos o cambia de red.")]
+    RateLimit,
     #[error("Error de IO: {0}")]
     Io(#[from] std::io::Error),
     #[error("IPC error: {0}")]
@@ -55,6 +57,7 @@ impl AgentError {
             AgentError::Unauthorized(_) => "unauthorized",
             AgentError::ServerError(_) => "server_error",
             AgentError::Validation(_) => "validation",
+            AgentError::RateLimit => "rate_limit",
             AgentError::Io(_) => "io",
             AgentError::Ipc(_) => "ipc",
             AgentError::SocketAlreadyInUse(_) => "socket_in_use",
@@ -409,6 +412,9 @@ impl AgentDaemon {
                     .await
                     .map(ResponseData::from)
             }
+            Request::Login(request) => handle_login(state, ctx, request)
+                .await
+                .map(ResponseData::from),
             Request::SetSession {
                 token,
                 encrypted_token,

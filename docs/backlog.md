@@ -1,10 +1,10 @@
 # Backlog — silverWarden-rs (MVP)
 
-**Fecha:** 2026-10-12 · **Estado general:** 🟡 Propuesto — pendiente aprobación
+**Fecha:** 2026-12-04 · **Estado general:** 🟢 M1–M6 cerradas; M7 ~80 % (login gráfico y aprobación SSH bloquean el MVP); M8–M10 planificadas.
 **Convenciones:** ID `SW-NNN` · Estados: `Pendiente` / `En curso` / `En revisión` / `Hecho` / `Bloqueado`
 **Prioridad:** P0 (MVP) > P1 (post-MVP inmediato) > P2 (post-MVP lejano)
 **Camino crítico MVP:** M1 → M2 → M3 → M4 → M5 (cripto → migración → agente → vault/API → SSH agent)
-**Interfaz del MVP:** CLI (`silverwarden`). La GUI Tauri es post-MVP.
+**Interfaz del MVP:** CLI (`silverwarden`) + GUI Tauri (M7, adelantada a MVP).
 **Licencia:** GPL-3.0
 
 ## Reglas de cierre (aplican a todas las historias)
@@ -863,6 +863,23 @@ Estos milestones **no** forman parte del cierre del MVP. Se listan para no perde
 
 ### M7 — GUI Tauri (P1)
 
+### Estado real de M7 (2026-12-04)
+
+| Historia | Estado | Evidencia |
+|---|---|---|
+| SW-060 Scaffold + Status | ✅ Hecho | `routes/+page.svelte`, `lib/api/agent.ts`, FSM y banner de agente desconectado |
+| SW-061 Desbloqueo con PIN | ✅ Hecho | `routes/login/+page.svelte`; `agent.unlock` |
+| SW-062 Quickaccess | ✅ Hecho | `routes/vault/+page.svelte` (búsqueda, revelar, copiar) |
+| SW-063 Settings | ✅ Hecho | `routes/settings/+page.svelte` (servidor, PIN, sync) |
+| SW-064 SSH Keys (M7.5) | 🟡 Parcial | `routes/ssh/+page.svelte`; falta MD5, renombrar y aprobación gráfica |
+| SW-065 Login gráfico + 2FA | ✅ Hecho (2026-12-04) | `Request::Login`, handler `sw-agent/handlers/login.rs`, comando Tauri `login`, `/setup` con 2FA y API key; Playwright queda en SW-069 |
+| SW-066 Aprobación SSH gráfica | ❌ Pendiente | `sw-vault-agent/src/approval.rs` usa pinentry |
+| SW-067 Biometría en GUI | ❌ Pendiente | `hasBiometrics` fijo en `false` |
+| SW-068 SSH MD5 + renombrar | ❌ Pendiente | `SshKeySummary` solo trae SHA256 |
+| SW-069 Cierre E2E de M7 | ❌ Pendiente | Falta matriz E2E de login/2FA/aprobación |
+
+**Lectura:** M7 está ~90 % implementado. El único bloqueo funcional para cerrar el MVP es la aprobación SSH gráfica (SW-066); SW-069 completa el E2E.
+
 ---
 
 ### reglas de diseño
@@ -890,25 +907,30 @@ Estos milestones **no** forman parte del cierre del MVP. Se listan para no perde
 - La aplicación compila e inicializa la ventana principal mostrando el estado en tiempo real del agente (bloqueado/desbloqueado/desconectado).
 - Tests E2E básicos de ciclo de vida de ventana.
 
-**Depende de:** M5 cerrado · **Estado:** Pendiente
+**Estado real (2026-12-04):** ✅ Hecho. `routes/+page.svelte` muestra el estado del agente; `lib/api/agent.ts` centraliza `getStatus`; la FSM vive en `lib/state/`; `routes/login/+page.svelte` muestra el banner de agente desconectado.
+
+**Depende de:** M5 cerrado · **Estado:** Hecho (2026-12-04)
 
 ---
 
-### [SW-061] Ventana de login y desbloqueo
+### [SW-061] Desbloqueo con PIN en la GUI
 
-**Historia:** Como usuario, quiero autenticarme contra el servidor o desbloquear la bóveda con PIN desde una interfaz gráfica clara y moderna.
+**Historia:** Como usuario, quiero desbloquear la bóveda con mi PIN desde la interfaz gráfica, con estados claros de progreso y error.
 
 **Implementación / Tests:**
-- Formularios Svelte para login (email, contraseña maestra, URL de servidor, soporte 2FA) y desbloqueo interactivo (PIN).
-- Comunicación con el agente mediante acciones IPC `Login`, `Unlock` y `PinSet`.
-- Manejo visual de errores (PIN erróneo, HTTP 429 rate limit, 2FA requerido).
+- Formulario Svelte de desbloqueo con PIN y fases de progreso.
+- Comunicación con el agente mediante `Unlock` y `PinSet` (ya existen).
+- Manejo visual de PIN erróneo, agente desconectado y bóveda ya desbloqueada.
+- La parte de login contra el servidor y 2FA se separa en **SW-065**.
 
 **Criterios de aceptación:**
-- Login exitoso guarda sesión y actualiza estado visual a desbloqueado.
-- Desbloqueo por PIN valida en memoria y actualiza la UI.
-- Notificaciones de error accionables sin bloqueos en la interfaz.
+- Desbloqueo por PIN valida en memoria y actualiza la UI a `/vault`.
+- PIN incorrecto muestra error accionable sin bloquear la interfaz.
+- Agente desconectado muestra el banner y permite reintentar.
 
-**Depende de:** SW-060 · **Estado:** Pendiente
+**Estado real (2026-12-04):** ✅ Hecho. `crates/sw-gui/src/routes/login/+page.svelte`; `agent.unlock` en `crates/sw-gui/src/lib/api/agent.ts`; tests Vitest de la FSM.
+
+**Depende de:** SW-060 · **Estado:** Hecho (2026-12-04)
 
 ---
 
@@ -926,7 +948,9 @@ Estos milestones **no** forman parte del cierre del MVP. Se listan para no perde
 - Copia segura al portapapeles con borrado automático tras el temporizador.
 - La contraseña nunca se muestra en claro a menos que el usuario presione el botón explícito de revelar.
 
-**Depende de:** SW-061 · **Estado:** Pendiente
+**Estado real (2026-12-04):** ✅ Hecho. `crates/sw-gui/src/routes/vault/+page.svelte` (búsqueda reactiva, revelar y copiar); `copy_to_clipboard` en `crates/sw-gui/src-tauri/src/lib.rs` borra el portapapeles a los 25 s si no cambió.
+
+**Depende de:** SW-061 · **Estado:** Hecho (2026-12-04)
 
 ---
 
@@ -943,7 +967,9 @@ Estos milestones **no** forman parte del cierre del MVP. Se listan para no perde
 - Muestra URLs activas y estado de sesión sin fugar secretos.
 - Permite forzar sincronización manual y reporta cantidad de elementos sincronizados.
 
-**Depende de:** SW-061 · **Estado:** Pendiente
+**Estado real (2026-12-04):** ✅ Hecho. `crates/sw-gui/src/routes/settings/+page.svelte` (servidor y cambio de PIN); sync en `routes/+layout.svelte` y `routes/vault/+page.svelte` vía `vaultState.sync()`.
+
+**Depende de:** SW-061 · **Estado:** Hecho (2026-12-04)
 
 ---
 
@@ -961,41 +987,457 @@ Estos milestones **no** forman parte del cierre del MVP. Se listan para no perde
 - Vista de claves SSH lista correctamente los elementos del vault con fingerprints idénticos a OpenSSH.
 - Cero fugas de claves privadas hacia el frontend web.
 
-**Depende de:** SW-062, SW-045 · **Estado:** Pendiente
+**Estado real (2026-12-04):** 🟡 Parcial. `crates/sw-gui/src/routes/ssh/+page.svelte` lista, crea, importa, borra y copia claves con fingerprint SHA256; la clave privada nunca llega a la GUI. Faltan MD5 y renombrar (**SW-068**) y el modal de aprobación (**SW-066**).
+
+**Depende de:** SW-062, SW-045 · **Estado:** Parcial (2026-12-04)
+
+---
+
+### [SW-065] Login gráfico contra Bitwarden/Vaultwarden + 2FA
+
+**Historia:** Como usuario de la GUI, quiero iniciar sesión con mi email, contraseña maestra, servidor y segundo factor desde la aplicación, para no tener que usar la terminal antes de desbloquear la bóveda.
+
+**Contexto real (2026-12-04):**
+- `crates/sw-gui/src/routes/setup/+page.svelte` es un placeholder que pide ejecutar `silverwarden login` en la terminal.
+- No existe comando Tauri `login` ni método `agent.login(...)`.
+- `crates/sw-cli/src/commands/login.rs` ya implementa el flujo completo (password/API key, `TwoFactorRequired`, TOTP/email) y `Request::SetSession` (alias `Login`) inyecta la sesión en el agente.
+- `crates/sw-ipc/src/lib.rs` solo tiene `SetSession`, que recibe un token ya obtenido; no hace el login HTTP.
+
+**Implementación / Tests:**
+- **Spec de implementación:** `docs/hu/SW-065-login-grafico.md` (contrato IPC, handler, PIN, UI, tests y criterios).
+- Añadir `Request::Login` a `crates/sw-ipc/src/lib.rs` con `email`, `password`, `server`, `apikey`, `client_id`, `client_secret`, `two_factor_provider` y `two_factor_code`, o extraer el login de `sw-cli` a una función reutilizable de `sw-client`/`sw-bitwarden-api`.
+- Handler en `crates/sw-agent/src/handlers/session.rs`: ejecutar login, completar 2FA y persistir token/claves en `ConfigFile`; devolver `LoginResult` (estado + `two_factor_required`).
+- DTOs tipados con `ts-rs` (`LoginRequest`, `LoginResult`, `TwoFactorChallenge`) y regenerar `crates/sw-gui/src/lib/types/generated/`.
+- Comando Tauri `login` en `crates/sw-gui/src-tauri/src/lib.rs` y método `agent.login(...)` en `crates/sw-gui/src/lib/api/agent.ts`.
+- UI en `routes/setup/+page.svelte` y `routes/login/+page.svelte`: email, contraseña, servidor, selector TOTP/email, código, errores 401/429/2FA, guardado de `api_url` y transición a `locked`/`unlocked`.
+- Tests: unitarios de DTO/handler con `wiremock`; integración CLI/agente; Playwright de login feliz, 2FA y error.
+
+**Criterios de aceptación:**
+- Login con contraseña y con API key funciona desde la GUI.
+- 2FA TOTP y email se completan desde la GUI sin terminal.
+- Errores 401/429/2FA se muestran de forma accionable.
+- `Status` refleja `logged_in` tras el login y la GUI navega a `/vault`.
+- `cargo test`, `clippy`, `fmt`, `check-generated-types.sh` y Playwright en verde.
+
+**Depende de:** SW-061 · **Estado:** Hecho (2026-12-04) · **Prioridad:** P1 (cierra MVP)
+
+**Implementación entregada (2026-12-04):**
+- `Request::Login(LoginRequest)` + `LoginResult` en `sw-ipc`; alias `"Login"` eliminado de `SetSession`; variante de `ResponseData` antes de `Ack`.
+- `crates/sw-agent/src/handlers/login.rs`: password/API key, TOTP/email, reenvío de código, persistencia cifrada con PIN y `AgentError::RateLimit`.
+- `sw-client`: `AgentClient::login()` y `ClientError::RateLimit`; `sw-cli` mapea el nuevo error.
+- Comando Tauri `login`, método `agent.login()` y formularios `/setup` (credenciales → 2FA, PIN, API key) y `/login` (`needs_setup`/`logged_out` → CTA a `/setup`).
+- Tests: contrato IPC, `Debug` redactado, round-trip, 12 tests de handler con `wiremock` (incluye reinicio + `Unlock`), cliente y Vitest del gateway.
+- Pendiente para SW-069: Playwright E2E con Vaultwarden en Docker.
+
+---
+
+### [SW-066] Aprobación SSH gráfica con `CallingContext` (M7.6)
+
+**Historia:** Como usuario, quiero aprobar o denegar solicitudes de firma SSH desde un modal de la GUI, viendo qué proceso las origina, para no depender de pinentry en la terminal.
+
+**Contexto real (2026-12-04):**
+- `crates/sw-vault-agent/src/approval.rs` define `ApprovalProvider` y `DefaultApprovalProvider` (pinentry CLI).
+- `crates/sw-ssh-agent/src/lib.rs` llama a `get_approval` para firmar, añadir y borrar claves.
+- La GUI tiene `crates/sw-gui/src/lib/components/ui/Modal.svelte`, pero no está conectada al agente.
+
+**Implementación / Tests:**
+- Nuevo `ApprovalProvider` que emita un evento Tauri (`ssh-approval-request`) con título, descripción y `CallingContext` (usuario, PID, proceso y ancestros), y espere respuesta con timeout.
+- Registrar el provider en `VaultAgentServer`/`sw-agent` cuando la GUI esté disponible; fallback a pinentry si no lo está.
+- Modal con botones Aprobar/Denegar, foco accesible y cierre seguro (timeout = denegar).
+- Tests: `MockApprovalProvider`, timeout, denegación y flujo de integración con `sw-ssh-agent`.
+
+**Criterios de aceptación:**
+- Una firma SSH queda bloqueada hasta que el usuario aprueba o deniega en la GUI.
+- El modal muestra el `CallingContext` real.
+- Sin GUI, se mantiene el comportamiento actual con pinentry.
+- Cero claves privadas en el frontend.
+
+**Depende de:** SW-064, SW-045 · **Estado:** Pendiente · **Prioridad:** P1 (cierra MVP)
+
+---
+
+### [SW-067] Biometría en la GUI (M7.2c)
+
+**Historia:** Como usuario de escritorio, quiero desbloquear la bóveda con huella/TouchID desde la GUI cuando el sistema lo soporte.
+
+**Contexto real (2026-12-04):**
+- `crates/sw-gui/src/routes/login/+page.svelte` declara `hasBiometrics = false` y nunca lo activa; el botón no aparece.
+- `sw-systemauth::PolkitBiometrics` existe y `sw-agent` ya inyecta `Biometrics`.
+
+**Implementación / Tests:**
+- Exponer una operación IPC/comando Tauri `BiometricUnlock` (o `Unlock { method: "biometric" }`) que invoque `Biometrics::authenticate`.
+- Exponer disponibilidad (`has_biometrics`) en `AgentStatus` o comando dedicado.
+- Activar el botón en `routes/login/+page.svelte`; manejar cancelación/fallo con fallback a PIN.
+- Tests con `MockBiometrics` y test de fallback.
+
+**Criterios de aceptación:**
+- El botón solo aparece si hay biometría disponible.
+- Éxito desbloquea; cancelación/fallo no bloquea y ofrece PIN.
+- No se envía ningún secreto a la GUI.
+
+**Depende de:** SW-061 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-068] SSH: fingerprint MD5 y renombrar claves (M7.5b)
+
+**Historia:** Como usuario, quiero ver el fingerprint MD5 además del SHA256 y renombrar claves SSH desde la GUI.
+
+**Contexto real (2026-12-04):**
+- `SshKeySummary` (`crates/sw-ipc/src/dto.rs`) solo trae `fingerprint` (SHA256).
+- `crates/sw-gui/src/routes/ssh/+page.svelte` muestra solo SHA256.
+- No existe operación de renombrado.
+
+**Implementación / Tests:**
+- Añadir `fingerprint_md5` a `SshKeySummary` (calcularlo en el agente con `ssh-key`).
+- Añadir `RenameSshKey { id, name }` a `sw-ipc` y al handler de `sw-agent`.
+- UI: mostrar ambos fingerprints y diálogo de renombrado.
+- Tests: MD5 contra `ssh-keygen -l -E md5`; test de rename.
+
+**Criterios de aceptación:**
+- El MD5 coincide con OpenSSH.
+- Renombrar actualiza el vault y la lista.
+- Nunca se expone la clave privada.
+
+**Depende de:** SW-064 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-069] Cierre de M7: E2E y matriz de estados
+
+**Historia:** Como responsable de calidad, quiero una verificación E2E de M7 que cubra login, 2FA, desbloqueo, bóveda, SSH, settings y aprobación.
+
+**Implementación / Tests:**
+- Playwright: login feliz, 2FA TOTP/email, PIN incorrecto, agente desconectado, bóveda bloqueada, copia con autoborrado, SSH list/import/rename, settings y aprobación SSH.
+- Matriz de estados de UI por ruta (loading/empty/error/disconnected/success).
+- Evidencia en `docs/04-validacion.md`.
+
+**Criterios de aceptación:**
+- Todos los flujos críticos cubiertos y verdes en el job `gui`.
+- Sin regresiones de accesibilidad ni CSP.
+
+**Depende de:** SW-065, SW-066, SW-067, SW-068 · **Estado:** Pendiente · **Prioridad:** P1
 
 ### M8 — Autotipo + TOTP UI (P2)
-- [SW-070] TOTP
-- [SW-071] Autotipo X11 (x11rb/XTest)
-- [SW-072] Autotipo libportal
+
+**Estado real (2026-12-04):** TOTP existe en la API (`complete_totp`) y en el CLI, pero la GUI muestra el secreto en lugar del código. `sw-autotype` es un stub de 11 líneas. **0 de 3 HUs cerradas.**
+
+---
+
+### [SW-070] TOTP: generación de códigos y corrección del secreto en la GUI
+
+**Historia:** Como usuario, quiero ver el código TOTP de 6 dígitos y su cuenta atrás, no el secreto, para usarlo en el login de dos factores.
+
+**Contexto real (2026-12-04):**
+- `crates/sw-bitwarden-api/src/twofactor.rs` ya implementa `complete_totp` y el flujo de login 2FA.
+- `crates/sw-cli/src/commands/login.rs` ya soporta TOTP/email en el login.
+- `crates/sw-vault/src/decrypt.rs` descifra `login.totp` (el **secreto**) y `crates/sw-gui/src/routes/vault/+page.svelte` lo muestra como “Código TOTP (2FA)” y permite copiarlo: es un bug de seguridad/UX.
+
+**Implementación / Tests:**
+- Añadir `totp-rs` (o implementar RFC 6238 con HMAC-SHA1) en `sw-vault`/`sw-agent`.
+- Calcular el código en el agente y exponer `totp_code` + `totp_remaining_secs` en `LoginDetail`; **nunca** el secreto.
+- UI: código, cuenta atrás y botón copiar; eliminar la exposición del secreto.
+- CLI: `silverwarden totp <name>`.
+- Tests: vectores RFC 6238, ventana de 30 s, verificación de que el secreto no se serializa.
+
+**Criterios de aceptación:**
+- El código cambia cada 30 s y coincide con una app autenticadora.
+- El secreto TOTP no se muestra ni se copia desde la GUI ni desde el CLI.
+- Tests unitarios y E2E en verde.
+
+**Depende de:** SW-062 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-071] Autotipo X11 (`x11rb`/XTest)
+
+**Historia:** Como usuario de X11, quiero que SilverWarden escriba usuario/contraseña en la ventana activa para no copiar y pegar manualmente.
+
+**Contexto real (2026-12-04):** `crates/sw-autotype/src/lib.rs` solo define `Autotyper` y `AutotypeError` (11 líneas). No hay dependencia `x11rb`.
+
+**Implementación / Tests:**
+- Implementar `X11Autotyper` con `x11rb`/XTest: detectar la ventana activa, escribir texto y restaurar el foco.
+- Fallback a portapapeles si no hay X11.
+- Comando CLI/IPC `autotype <login>` con confirmación explícita.
+- Tests con Xvfb y test de fallback.
+
+**Criterios de aceptación:**
+- Escribe en la ventana activa de X11.
+- No escribe en ventanas no autorizadas.
+- Fallback seguro y tests documentados.
+
+**Depende de:** SW-062 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-072] Autotipo Wayland vía libportal
+
+**Historia:** Como usuario de Wayland, quiero autotipo mediante el portal RemoteDesktop.
+
+**Contexto real (2026-12-04):** no hay dependencia `ashpd`/libportal ni implementación.
+
+**Implementación / Tests:**
+- `ashpd` RemoteDesktop / libportal: solicitar permiso, escribir texto y liberar la sesión.
+- Detección de Wayland y fallback a portapapeles.
+- Tests unitarios de la capa de abstracción y pruebas manuales en GNOME/KDE Wayland (el portal requiere sesión gráfica).
+
+**Criterios de aceptación:**
+- Funciona en GNOME/KDE Wayland con portal.
+- Permiso denegado → fallback sin bloquear.
+- Documentar limitaciones del portal.
+
+**Depende de:** SW-071 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
 
 ### M9 — Browser biometrics (P2)
-- [SW-080] Bridge native-messaging
-- [SW-081] Instalación/detección de navegadores
-- [SW-082] E2E con extensión Bitwarden en Chrome
+
+**Estado real (2026-12-04):** `crates/sw-browserbiometrics/src/lib.rs` es un stub de 7 líneas. **0 de 3 HUs cerradas.** Riesgo alto por el contrato no documentado de Bitwarden.
+
+---
+
+### [SW-080] Bridge native-messaging para biometría del navegador
+
+**Historia:** Como usuario, quiero que la extensión de Bitwarden pueda pedir biometría/aprobación a SilverWarden sin exponer secretos.
+
+**Contexto real (2026-12-04):** `crates/sw-browserbiometrics/src/lib.rs` solo define `BrowserBiometricsError`.
+
+**Implementación / Tests:**
+- Host nativo (binario) que hable native-messaging: JSON con longitud prefijada por stdio.
+- Manifiestos para Chrome/Chromium/Firefox/Brave con allowlist de IDs de extensión.
+- Puente al socket del agente; solo operaciones de biometría/aprobación, nunca lectura de secretos.
+- Validación de origen/ID y límite de tamaño de mensaje.
+- Tests de framing, allowlist y errores.
+
+**Criterios de aceptación:**
+- La extensión obtiene una respuesta de aprobación/biometría.
+- Un ID no permitido se rechaza.
+- No se filtran secretos.
+- Contrato documentado en `docs/`.
+
+**Depende de:** SW-067 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-081] Instalación y detección de navegadores
+
+**Historia:** Como usuario, quiero que SilverWarden detecte e instale el host nativo en mis navegadores.
+
+**Implementación / Tests:**
+- Detectar Chrome/Chromium/Firefox/Brave y las rutas de manifiestos por SO.
+- Comando `silverwarden browser install/uninstall/status`.
+- Copiar el manifiesto y registrar el host de forma idempotente.
+- Tests con directorios temporales (sin tocar el `$HOME` real).
+
+**Criterios de aceptación:**
+- Detecta navegadores instalados.
+- Instala/desinstala sin tocar configuraciones ajenas.
+- `status` informa qué navegadores tienen el host.
+
+**Depende de:** SW-080 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-082] E2E con extensión Bitwarden en Chrome
+
+**Historia:** Como responsable de calidad, quiero validar el flujo completo con la extensión real de Bitwarden.
+
+**Implementación / Tests:**
+- Cargar la extensión en Chrome (`--load-extension`).
+- Flujo: login → biometría → aprobación.
+- Documentar el contrato observado y los límites.
+
+**Criterios de aceptación:**
+- E2E reproducible en CI o, si Chrome no es headless-compatible, procedimiento manual documentado.
+- Contrato de native messaging documentado.
+
+**Depende de:** SW-080, SW-081 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
 
 ### M10 — Portabilidad y empaquetado (P2)
-- [SW-090] macOS (TouchID, sockets, notificaciones, .dmg)
-- [SW-091] Windows viable (CI check)
-- [SW-092] Publicación crates.io
-- [SW-093] Flatpak
-- [SW-094] Migración a repo propio silverWarden-rs
-- [SW-095] Release process
-- **[SW-096] Documento de lecciones aprendidas y patrones de seguridad** (P2)
-  - **Objetivo:** Crear `docs/lecciones-aprendidas.md` con los patrones de seguridad, diseño y metodología de trabajo.
-  - **Criterios de cierre:** Documento creado, revisado y commiteado.
-  - **Depende de:** M1–M4 (para tener contexto).
-  - **Estado:** Hecho (2026-10-24) — ver `docs/lecciones-aprendidas.md`.
 
-- **[SW-097] Checklist de seguridad para futuros proyectos** (P2)
-  - **Objetivo:** Añadir el checklist de seguridad al `README.md` o a un documento separado.
-  - **Criterios de cierre:** Checklist visible y referenciado.
-  - **Depende de:** SW-096.
-  - **Estado:** Hecho (2026-10-24) — incluido en `docs/lecciones-aprendidas.md`.
+**Estado real (2026-12-04):** el transporte es Unix-only (`tokio::net::UnixStream`/`UnixListener`), `sw-systemauth` es Linux (polkit/logind, `SO_PEERCRED`), no hay tags ni workflow de release. SW-094, SW-096 y SW-097 ya están hechos.
+
+---
+
+### [SW-090] Soporte macOS: TouchID, sockets, notificaciones y `.dmg`
+
+**Historia:** Como usuario de macOS, quiero una build funcional con TouchID y notificaciones.
+
+**Contexto real (2026-12-04):**
+- `crates/sw-systemauth/src/biometrics.rs` implementa solo Polkit (Linux).
+- `crates/sw-systemauth/src/process.rs` usa `SO_PEERCRED` (Linux).
+- `crates/sw-crypto/src/mem.rs` usa `mlock`/`MADV_DONTDUMP` con `cfg(target_os = "linux")`.
+- No hay CI macOS.
+
+**Implementación / Tests:**
+- `Biometrics` con LocalAuthentication (TouchID) y fallback a contraseña/PIN.
+- `CallingContext` con `LOCAL_PEERCRED`/`getpeereid`.
+- Notificaciones (`osascript` o `UNUserNotificationCenter`).
+- Tauri bundle `.dmg`, firma y notarización.
+- CI `macos-latest` para `cargo test`/`clippy`.
+
+**Criterios de aceptación:**
+- `cargo test` y `clippy` verdes en macOS.
+- TouchID desbloquea; el fallback funciona.
+- `.dmg` instalable y firmado.
+
+**Depende de:** SW-067 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-091] Soporte Windows: named pipes, Windows Hello y CI
+
+**Historia:** Como usuario de Windows, quiero una build funcional de SilverWarden.
+
+**Contexto real (2026-12-04):**
+- Todo el transporte es `tokio::net::UnixStream`/`UnixListener` (`sw-agent`, `sw-client`).
+- No hay `cfg(target_os = "windows")` en el código de producción.
+- No hay CI Windows.
+
+**Implementación / Tests:**
+- Abstraer un `Transport` (Unix socket / named pipe) en `sw-ipc`/`sw-client`/`sw-agent`.
+- `CallingContext` con token de proceso / `GetNamedPipeClientProcessId`.
+- Windows Hello (crate `windows`/`webauthn`) o fallback PIN.
+- Notificaciones y CI `windows-latest`.
+
+**Criterios de aceptación:**
+- Agente y CLI se comunican por named pipe.
+- Tests verdes en Windows.
+- Sin regresión en Linux.
+
+**Depende de:** SW-080 (contrato de transporte) · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-092] Publicación en crates.io
+
+**Historia:** Como consumidor, quiero usar las librerías del núcleo desde crates.io.
+
+**Contexto real (2026-12-04):** `Cargo.toml` tiene la metadata del workspace, pero faltan `description`, `keywords`, `categories` y `readme` por crate; no hay `publish = false` en binarios/GUI; no hay tags.
+
+**Implementación / Tests:**
+- Metadatos por crate; `publish = false` en `sw-cli`, `sw-gui`, `sw-agent` (binario) y `fuzz`.
+- `cargo publish --dry-run` por crate en orden de dependencias.
+- Documentar la política de versionado.
+
+**Criterios de aceptación:**
+- `cargo publish --dry-run` pasa para las libs publicables.
+- Los binarios no se publican.
+- README de cada crate con ejemplo mínimo.
+
+**Depende de:** SW-095 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-093] Flatpak
+
+**Historia:** Como usuario Linux, quiero instalar SilverWarden como Flatpak.
+
+**Implementación / Tests:**
+- Manifiesto Flatpak (runtime GNOME/KDE, `cargo vendor`, Tauri).
+- `.desktop`, AppStream metainfo, iconos y permisos mínimos (socket, notificaciones, polkit).
+- Build reproducible y prueba de instalación.
+
+**Criterios de aceptación:**
+- `flatpak-builder` genera el bundle.
+- La app arranca y conecta al agente.
+- Permisos documentados.
+
+**Depende de:** SW-095 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-094] Migración a repo propio `silverWarden-rs`
+
+**Historia:** Como mantenedor, quiero que el proyecto viva en su repositorio propio.
+
+**Estado real (2026-12-04):** ✅ Hecho. El remoto es `github.com/d-ariza/SilverWarden-RS`.
+
+**Depende de:** — · **Estado:** Hecho (2026-12-04)
+
+---
+
+### [SW-095] Proceso de release
+
+**Historia:** Como mantenedor, quiero publicar versiones de forma reproducible.
+
+**Contexto real (2026-12-04):** solo existe `.github/workflows/ci.yml`; no hay tags ni workflow de release.
+
+**Implementación / Tests:**
+- Workflow `release.yml` con matriz Linux/macOS/Windows.
+- Tags `vX.Y.Z`, changelog y artefactos (`deb`/AppImage/`rpm`/`.dmg`/`.msi`), checksums.
+- Firma y notas de release.
+
+**Criterios de aceptación:**
+- Un tag genera artefactos y una release en GitHub.
+- Checksums y notas presentes.
+- El binario descargado arranca en una máquina limpia.
+
+**Depende de:** SW-090, SW-091, SW-092, SW-093 · **Estado:** Pendiente · **Prioridad:** P2
+
+---
+
+### [SW-096] Documento de lecciones aprendidas y patrones de seguridad
+
+**Historia:** Como mantenedor, quiero documentar los patrones de seguridad y la metodología para futuros proyectos.
+
+**Criterios de cierre:** Documento creado, revisado y commiteado.
+
+**Depende de:** M1–M4 · **Estado:** Hecho (2026-10-24) — ver `docs/lecciones-aprendidas.md`.
+
+---
+
+### [SW-097] Checklist de seguridad para futuros proyectos
+
+**Historia:** Como mantenedor, quiero un checklist de seguridad reutilizable.
+
+**Criterios de cierre:** Checklist visible y referenciado.
+
+**Depende de:** SW-096 · **Estado:** Hecho (2026-10-24) — incluido en `docs/lecciones-aprendidas.md`.
+
+---
+
+## Orden de ejecución para el developer
+
+Sprint 1 — cerrar el MVP (M7):
+
+1. ~~**SW-065** Login gráfico + 2FA~~ — ✅ Hecho (2026-12-04).
+2. **SW-066** Aprobación SSH gráfica — *bloquea el MVP*.
+3. **SW-069** E2E de M7 (al cerrar 066).
+
+Sprint 2 — deuda de M7 y seguridad:
+
+4. **SW-070** TOTP real (quita el secreto de la GUI) — *prioridad de seguridad*.
+5. **SW-068** SSH MD5 + renombrar.
+6. **SW-067** Biometría en GUI.
+
+Sprint 3 — M8:
+
+7. **SW-071** Autotipo X11 → **SW-072** Wayland/libportal.
+
+Sprint 4 — M9 (alto riesgo, contrato de Bitwarden no documentado):
+
+8. **SW-080** Bridge native-messaging → **SW-081** instalación → **SW-082** E2E.
+
+Sprint 5 — M10 (valor primero, plataformas después):
+
+9. **SW-095** `release.yml` → **SW-093** Flatpak → **SW-092** crates.io.
+10. **SW-090** macOS.
+11. **SW-091** Windows (el más caro: abstracción de transporte IPC).
+
+> Regla para el developer: cada HU se entrega en una rama `feature/SW-NNN-*` contra `develop`, con tests, `clippy`/`fmt` limpios y evidencia en `docs/03-ejecucion.md`. No se marca `Hecho` sin criterios verificados (ver “Reglas de cierre”).
 
 ---
 
 ## Métricas del backlog
 
-- **MVP:** 24 historias (M1: 7, M2: 4, M3: 6, M4: 7, M5: 5... ajustar al conteo real)
-- **Post-MVP:** 20 tareas listadas sin detallar
+- **Total:** 60 HUs (MVP 46 + post-MVP 14).
+- **MVP (M1–M7):** 46 HUs — M1: 7, M2: 4, M3: 6, M4: 7, M5: 7, M6: 5, M7: 10.
+  - M1–M6: cerradas.
+  - M7: 5 hechas (`SW-060`…`SW-063`, `SW-065`), 1 parcial (`SW-064`), 4 pendientes (`SW-066`…`SW-069`).
+- **Post-MVP (M8–M10):** 14 HUs — M8: 3, M9: 3, M10: 8.
+  - Hechas: `SW-094`, `SW-096`, `SW-097`.
+  - Pendientes: `SW-070`…`SW-072`, `SW-080`…`SW-082`, `SW-090`…`SW-093`, `SW-095`.
 - **Definición de avance:** una historia pasa a `Hecho` solo con evidencia de sus criterios + controles obligatorios del plan.

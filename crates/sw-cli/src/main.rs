@@ -246,6 +246,9 @@ impl From<ClientError> for CliError {
             ClientError::Unauthorized(msg) => CliError::AgentError(msg),
             ClientError::ServerError(msg) => CliError::AgentError(msg),
             ClientError::Validation(msg) => CliError::AgentError(msg),
+            ClientError::RateLimit => CliError::AgentError(
+                "Demasiados intentos. Espera unos minutos o cambia de red.".to_string(),
+            ),
             ClientError::AgentError { message, .. } => CliError::AgentError(message),
             ClientError::Io(msg) => CliError::Io(msg),
         }
@@ -307,13 +310,10 @@ pub fn prompt_from_io<R: std::io::BufRead, W: std::io::Write>(
 }
 
 /// Interactive guided configuration setup flow.
-pub fn setup_config_flow<P>(
-    mut prompt_fn: P,
+pub fn setup_config_flow(
+    prompt_fn: &mut (dyn FnMut(&str) -> Result<String, CliError> + Send),
     config: &mut sw_config::ConfigFile,
-) -> Result<(), CliError>
-where
-    P: FnMut(&str) -> Result<String, CliError>,
-{
+) -> Result<(), CliError> {
     let menu = "¿A qué tipo de servidor deseas conectarte?\n  1) Bitwarden Oficial (Nube)\n  2) Vaultwarden / Autoalojado (Local o propio)\n  3) Configuración Manual (Avanzado)\nSelecciona una opción [1/2/3]: ";
     let choice = prompt_fn(menu)?;
     let choice_trimmed = choice.trim().trim_matches(|c: char| !c.is_numeric());
@@ -472,16 +472,16 @@ pub fn format_sync_summary(
 /// Executes a CLI command, returning human-readable output or an error.
 pub mod commands;
 
-pub async fn handle_command<P>(cli: &Cli, mut prompt_fn: P) -> Result<String, CliError>
-where
-    P: FnMut(&str) -> Result<String, CliError>,
-{
+pub async fn handle_command(
+    cli: &Cli,
+    prompt_fn: &mut (dyn FnMut(&str) -> Result<String, CliError> + Send),
+) -> Result<String, CliError> {
     match &cli.command {
         Commands::Agent { action } => commands::agent::handle(cli, action).await,
         Commands::Status => commands::status::handle(cli).await,
-        Commands::Unlock { pin } => commands::unlock::handle(cli, pin, &mut prompt_fn).await,
+        Commands::Unlock { pin } => commands::unlock::handle(cli, pin, &mut *prompt_fn).await,
         Commands::Lock => commands::lock::handle(cli).await,
-        Commands::Pin { action } => commands::pin::handle(cli, action, &mut prompt_fn).await,
+        Commands::Pin { action } => commands::pin::handle(cli, action, &mut *prompt_fn).await,
         Commands::Login {
             email,
             password,
@@ -498,14 +498,14 @@ where
                 apikey,
                 client_id,
                 client_secret,
-                &mut prompt_fn,
+                &mut *prompt_fn,
             )
             .await
         }
-        Commands::Sync => commands::sync::handle(cli, &mut prompt_fn).await,
+        Commands::Sync => commands::sync::handle(cli, &mut *prompt_fn).await,
         Commands::Logins { action, filter } => commands::logins::handle(cli, action, filter).await,
         Commands::Ssh { ssh_command } => commands::ssh::handle(cli, ssh_command).await,
-        Commands::Config { action } => commands::config::handle(cli, action, &mut prompt_fn).await,
+        Commands::Config { action } => commands::config::handle(cli, action, &mut *prompt_fn).await,
         Commands::Migrate { source } => commands::migrate::handle(source).await,
         Commands::SetupSystemd { dry_run, no_enable } => {
             commands::setup_systemd::handle(dry_run, no_enable).await
@@ -519,7 +519,7 @@ async fn main() {
     let cli = Cli::parse();
     check_goldwarden_go_conflict();
 
-    let prompt = |msg: &str| -> Result<String, CliError> {
+    let mut prompt = |msg: &str| -> Result<String, CliError> {
         let is_secret = msg.to_lowercase().contains("contraseña")
             || msg.to_lowercase().contains("password")
             || msg.to_lowercase().contains("pin");
@@ -539,7 +539,7 @@ async fn main() {
         }
     };
 
-    match handle_command(&cli, prompt).await {
+    match handle_command(&cli, &mut prompt).await {
         Ok(msg) => {
             if !msg.is_empty() {
                 println!("{msg}");

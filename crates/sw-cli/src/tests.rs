@@ -456,7 +456,9 @@ async fn test_handle_command_status_and_status_locked() {
 
     let cli = test_cli(Some(socket_path), Commands::Status);
 
-    let output = handle_command(&cli, |_| Ok("unused".into())).await.unwrap();
+    let output = handle_command(&cli, &mut |_| Ok("unused".into()))
+        .await
+        .unwrap();
     assert!(output.contains("Bloqueado:        Sí"));
     assert!(output.contains("PIN configurado:  No"));
     assert!(output.contains("Sesión iniciada:  No"));
@@ -506,12 +508,14 @@ async fn test_handle_command_unlock_with_pin_and_interactive() {
             pin: Some("secret123".into()),
         },
     );
-    let out_flag = handle_command(&cli_flag, |_| unreachable!()).await.unwrap();
+    let out_flag = handle_command(&cli_flag, &mut |_| unreachable!())
+        .await
+        .unwrap();
     assert!(out_flag.contains("Bóveda desbloqueada con éxito."));
 
     // 2. Interactive prompt when pin_cached == false
     let cli_prompt = test_cli(Some(socket_path.clone()), Commands::Unlock { pin: None });
-    let out_prompt = handle_command(&cli_prompt, |msg| {
+    let out_prompt = handle_command(&cli_prompt, &mut |msg| {
         assert!(msg.contains("PIN"));
         Ok("prompted_secret".into())
     })
@@ -522,7 +526,7 @@ async fn test_handle_command_unlock_with_pin_and_interactive() {
     // 3. Cached PIN when pin_cached == true skips prompt completely
     pin_cached.store(true, Ordering::SeqCst);
     let cli_cached = test_cli(Some(socket_path), Commands::Unlock { pin: None });
-    let out_cached = handle_command(&cli_cached, |_| unreachable!())
+    let out_cached = handle_command(&cli_cached, &mut |_| unreachable!())
         .await
         .unwrap();
     assert!(out_cached.contains("Bóveda desbloqueada con éxito."));
@@ -544,7 +548,7 @@ async fn test_handle_command_lock() {
     });
 
     let cli = test_cli(Some(socket_path), Commands::Lock);
-    let output = handle_command(&cli, |_| unreachable!()).await.unwrap();
+    let output = handle_command(&cli, &mut |_| unreachable!()).await.unwrap();
     assert!(output.contains("Bóveda bloqueada"));
 }
 
@@ -580,7 +584,9 @@ async fn test_handle_command_pin_set_and_update() {
             },
         },
     );
-    let out_set = handle_command(&cli_set, |_| unreachable!()).await.unwrap();
+    let out_set = handle_command(&cli_set, &mut |_| unreachable!())
+        .await
+        .unwrap();
     assert!(out_set.contains("PIN configurado exitosamente."));
 
     // PinSet interactive
@@ -590,7 +596,7 @@ async fn test_handle_command_pin_set_and_update() {
             action: PinCommands::Set { pin: None },
         },
     );
-    let out_set_interactive = handle_command(&cli_set_interactive, |_| Ok("pin_inter".into()))
+    let out_set_interactive = handle_command(&cli_set_interactive, &mut |_| Ok("pin_inter".into()))
         .await
         .unwrap();
     assert!(out_set_interactive.contains("PIN configurado exitosamente."));
@@ -605,7 +611,7 @@ async fn test_handle_command_pin_set_and_update() {
             },
         },
     );
-    let out_update = handle_command(&cli_update, |_| unreachable!())
+    let out_update = handle_command(&cli_update, &mut |_| unreachable!())
         .await
         .unwrap();
     assert!(out_update.contains("PIN actualizado exitosamente."));
@@ -621,7 +627,7 @@ async fn test_handle_command_pin_set_and_update() {
             },
         },
     );
-    let out_update_interactive = handle_command(&cli_update_interactive, |_| {
+    let out_update_interactive = handle_command(&cli_update_interactive, &mut |_| {
         Ok(prompts.pop().unwrap().to_string())
     })
     .await
@@ -667,7 +673,7 @@ async fn test_handle_command_local_subcommands() {
             ssh_command: SshCommands::List,
         },
     );
-    let out_list = handle_command(&cli_ssh_list, |_| unreachable!())
+    let out_list = handle_command(&cli_ssh_list, &mut |_| unreachable!())
         .await
         .unwrap();
     assert!(out_list.contains("Listando claves SSH"));
@@ -683,7 +689,7 @@ async fn test_handle_command_local_subcommands() {
             },
         },
     );
-    let out_add = handle_command(&cli_ssh_add, |_| unreachable!())
+    let out_add = handle_command(&cli_ssh_add, &mut |_| unreachable!())
         .await
         .unwrap();
     assert!(out_add.contains("Registrando clave SSH id_ed25519"));
@@ -767,7 +773,7 @@ async fn test_cli_login_success() {
         },
     };
 
-    let result = handle_command(&cli, |_| unreachable!()).await;
+    let result = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(
         result.is_ok(),
         "Login command should succeed: {:?}",
@@ -798,7 +804,7 @@ async fn test_cli_sync_without_login_fails() {
         command: Commands::Sync,
     };
 
-    let result = handle_command(&cli, |_| unreachable!()).await;
+    let result = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(matches!(
         result,
         Err(CliError::Other(msg)) if msg == "No hay sesión iniciada. Ejecuta 'silverwarden login' primero."
@@ -875,7 +881,7 @@ async fn test_cli_sync_success() {
         command: Commands::Sync,
     };
 
-    let output = handle_command(&cli, |_| unreachable!()).await.unwrap();
+    let output = handle_command(&cli, &mut |_| unreachable!()).await.unwrap();
     assert!(output.contains("Sincronización completada: 5 elementos (5 logins)."));
 }
 
@@ -935,7 +941,7 @@ async fn test_cli_sync_without_agent_running() {
         command: Commands::Sync,
     };
 
-    let output = handle_command(&cli, |_| unreachable!()).await.unwrap();
+    let output = handle_command(&cli, &mut |_| unreachable!()).await.unwrap();
     assert!(output.contains("Sincronización completada: 3 elementos (3 logins)."));
 }
 
@@ -1057,7 +1063,7 @@ async fn test_cli_sync_e2e_agent_receives_sync_data_and_ssh_add_lists_keys() {
         command: Commands::Sync,
     };
 
-    let output = handle_command(&cli, |_| unreachable!()).await.unwrap();
+    let output = handle_command(&cli, &mut |_| unreachable!()).await.unwrap();
     assert!(output.contains("Sincronización completada: 1 elemento (1 clave SSH)."));
 
     // 5. Query SSH identities from vault_agent: it should now have "work-laptop"!
@@ -1103,7 +1109,7 @@ async fn test_cli_logins_list() {
         },
     );
 
-    let output = handle_command(&cli, |_| unreachable!()).await.unwrap();
+    let output = handle_command(&cli, &mut |_| unreachable!()).await.unwrap();
     assert!(output.contains("Nombre"));
     assert!(output.contains("Usuario"));
     assert!(output.contains("GitHub"));
@@ -1154,7 +1160,7 @@ async fn test_cli_logins_create() {
         },
     );
 
-    let output = handle_command(&cli, |_| unreachable!()).await.unwrap();
+    let output = handle_command(&cli, &mut |_| unreachable!()).await.unwrap();
     assert!(output.contains("Acceso 'AWS Console' creado exitosamente."));
 }
 
@@ -1201,7 +1207,9 @@ async fn test_cli_logins_get_and_delete() {
             filter: None,
         },
     );
-    let out_get = handle_command(&cli_get, |_| unreachable!()).await.unwrap();
+    let out_get = handle_command(&cli_get, &mut |_| unreachable!())
+        .await
+        .unwrap();
     assert!(out_get.contains("Contraseña: supersecretpass"));
     assert!(out_get.contains("TOTP: 123456"));
 
@@ -1215,7 +1223,9 @@ async fn test_cli_logins_get_and_delete() {
             filter: None,
         },
     );
-    let out_del = handle_command(&cli_del, |_| unreachable!()).await.unwrap();
+    let out_del = handle_command(&cli_del, &mut |_| unreachable!())
+        .await
+        .unwrap();
     assert!(out_del.contains("Acceso 'GitHub' eliminado exitosamente."));
 }
 
@@ -1353,7 +1363,7 @@ async fn test_agent_start_launches_both_sockets() {
     );
 
     let handle = tokio::spawn(async move {
-        let _ = handle_command(&cli, |_| Ok(String::new())).await;
+        let _ = handle_command(&cli, &mut |_| Ok(String::new())).await;
     });
 
     // Wait up to 5 seconds for both sockets to appear
@@ -1415,7 +1425,7 @@ async fn test_shared_vault_between_daemon_and_ssh_agent() {
     );
 
     let handle = tokio::spawn(async move {
-        let _ = handle_command(&cli, |_| Ok(String::new())).await;
+        let _ = handle_command(&cli, &mut |_| Ok(String::new())).await;
     });
 
     wait_until(
@@ -1545,7 +1555,7 @@ async fn test_agent_start_no_ssh() {
     );
 
     let handle = tokio::spawn(async move {
-        let _ = handle_command(&cli, |_| Ok(String::new())).await;
+        let _ = handle_command(&cli, &mut |_| Ok(String::new())).await;
     });
 
     // Wait up to 2 seconds for main socket to appear
@@ -1612,7 +1622,9 @@ async fn test_login_rate_limit_error() {
         },
     };
 
-    let err = handle_command(&cli, |_| unreachable!()).await.unwrap_err();
+    let err = handle_command(&cli, &mut |_| unreachable!())
+        .await
+        .unwrap_err();
     assert!(err
         .to_string()
         .contains("El servidor ha bloqueado temporalmente tu IP por demasiados intentos de login"));
@@ -1671,7 +1683,9 @@ async fn test_login_invalid_credentials() {
         },
     };
 
-    let err = handle_command(&cli, |_| unreachable!()).await.unwrap_err();
+    let err = handle_command(&cli, &mut |_| unreachable!())
+        .await
+        .unwrap_err();
     assert!(err
         .to_string()
         .contains("Credenciales inválidas. Comprueba tu correo y contraseña maestra."));
@@ -1707,7 +1721,9 @@ async fn test_unlock_wrong_pin() {
         },
     );
 
-    let err = handle_command(&cli, |_| unreachable!()).await.unwrap_err();
+    let err = handle_command(&cli, &mut |_| unreachable!())
+        .await
+        .unwrap_err();
     assert_eq!(err, CliError::AgentError("PIN incorrecto".to_string()));
     assert_eq!(err.to_string(), "PIN incorrecto");
 }
@@ -1729,7 +1745,9 @@ async fn test_create_empty_name_fails() {
         },
     );
 
-    let err = handle_command(&cli, |_| unreachable!()).await.unwrap_err();
+    let err = handle_command(&cli, &mut |_| unreachable!())
+        .await
+        .unwrap_err();
     assert_eq!(
         err,
         CliError::Other("El nombre no puede estar vacío.".to_string())
@@ -1770,7 +1788,9 @@ async fn test_delete_nonexistent_fails() {
         },
     );
 
-    let err = handle_command(&cli, |_| unreachable!()).await.unwrap_err();
+    let err = handle_command(&cli, &mut |_| unreachable!())
+        .await
+        .unwrap_err();
     assert_eq!(
         err,
         CliError::AgentError(
@@ -1797,7 +1817,9 @@ async fn test_cli_config_commands_flow() {
             action: ConfigCommands::Get,
         },
     };
-    let out_get = handle_command(&cli_get, |_| unreachable!()).await.unwrap();
+    let out_get = handle_command(&cli_get, &mut |_| unreachable!())
+        .await
+        .unwrap();
     assert!(out_get.contains("Identity URL:      https://identity.bitwarden.com"));
     assert!(out_get.contains("Sesión iniciada:   No"));
 
@@ -1812,7 +1834,7 @@ async fn test_cli_config_commands_flow() {
             },
         },
     };
-    let out_srv = handle_command(&cli_set_server, |_| unreachable!())
+    let out_srv = handle_command(&cli_set_server, &mut |_| unreachable!())
         .await
         .unwrap();
     assert!(out_srv.contains("Servidor configurado a http://localhost:8080."));
@@ -1821,7 +1843,9 @@ async fn test_cli_config_commands_flow() {
     assert!(out_srv.contains("Notifications URL: http://localhost:8080/notifications"));
 
     // 3. Verify get reflects the server URLs
-    let out_get2 = handle_command(&cli_get, |_| unreachable!()).await.unwrap();
+    let out_get2 = handle_command(&cli_get, &mut |_| unreachable!())
+        .await
+        .unwrap();
     assert!(out_get2.contains("Identity URL:      http://localhost:8080/identity"));
     assert!(out_get2.contains("API URL:           http://localhost:8080/api"));
 
@@ -1836,7 +1860,7 @@ async fn test_cli_config_commands_flow() {
             },
         },
     };
-    handle_command(&cli_set_id, |_| unreachable!())
+    handle_command(&cli_set_id, &mut |_| unreachable!())
         .await
         .unwrap();
 
@@ -1850,7 +1874,7 @@ async fn test_cli_config_commands_flow() {
             },
         },
     };
-    handle_command(&cli_set_api, |_| unreachable!())
+    handle_command(&cli_set_api, &mut |_| unreachable!())
         .await
         .unwrap();
 
@@ -1864,12 +1888,14 @@ async fn test_cli_config_commands_flow() {
             },
         },
     };
-    handle_command(&cli_set_notif, |_| unreachable!())
+    handle_command(&cli_set_notif, &mut |_| unreachable!())
         .await
         .unwrap();
 
     // 5. Verify get reflects individual changes
-    let out_get3 = handle_command(&cli_get, |_| unreachable!()).await.unwrap();
+    let out_get3 = handle_command(&cli_get, &mut |_| unreachable!())
+        .await
+        .unwrap();
     assert!(out_get3.contains("Identity URL:      https://id.custom.com"));
     assert!(out_get3.contains("API URL:           https://api.custom.com"));
     assert!(out_get3.contains("Notifications URL: https://notif.custom.com"));
@@ -1885,7 +1911,7 @@ async fn test_cli_config_commands_flow() {
             },
         },
     };
-    let err = handle_command(&cli_empty_srv, |_| unreachable!())
+    let err = handle_command(&cli_empty_srv, &mut |_| unreachable!())
         .await
         .unwrap_err();
     assert_eq!(err.to_string(), "La URL del servidor no puede estar vacía.");
@@ -1966,7 +1992,7 @@ async fn test_cli_login_with_server_flag() {
         },
     };
 
-    let result = handle_command(&cli, |_| unreachable!()).await;
+    let result = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(
         result.is_ok(),
         "Login with --server should succeed: {:?}",
@@ -2077,7 +2103,7 @@ async fn test_cli_login_with_insecure_flag() {
         },
     };
 
-    let result = handle_command(&cli, |_| unreachable!()).await;
+    let result = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(result.is_ok(), "Login with --insecure should succeed");
 
     let saved = sw_config::ConfigFile::load_from_file(&config_file_path).unwrap();
@@ -2092,9 +2118,9 @@ fn test_config_setup_option1_bitwarden_defaults() {
     let mut writer = Vec::new();
 
     let mut config = sw_config::ConfigFile::default();
-    let prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
+    let mut prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
 
-    setup_config_flow(prompt_fn, &mut config).expect("Option 1 setup should succeed");
+    setup_config_flow(&mut prompt_fn, &mut config).expect("Option 1 setup should succeed");
 
     assert_eq!(config.identity_url, "https://vault.bitwarden.com/identity");
     assert_eq!(config.api_url, "https://api.bitwarden.com");
@@ -2112,9 +2138,9 @@ fn test_config_setup_option1_bitwarden_custom_urls() {
     let mut writer = Vec::new();
 
     let mut config = sw_config::ConfigFile::default();
-    let prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
+    let mut prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
 
-    setup_config_flow(prompt_fn, &mut config).expect("Option 1 custom setup should succeed");
+    setup_config_flow(&mut prompt_fn, &mut config).expect("Option 1 custom setup should succeed");
 
     assert_eq!(config.identity_url, "https://custom.vault/identity");
     assert_eq!(config.api_url, "https://custom.vault/api");
@@ -2132,9 +2158,9 @@ fn test_config_setup_option2_vaultwarden_self_signed() {
     let mut writer = Vec::new();
 
     let mut config = sw_config::ConfigFile::default();
-    let prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
+    let mut prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
 
-    setup_config_flow(prompt_fn, &mut config).expect("Option 2 setup should succeed");
+    setup_config_flow(&mut prompt_fn, &mut config).expect("Option 2 setup should succeed");
 
     assert_eq!(config.identity_url, "https://vw.local:8443/identity");
     assert_eq!(config.api_url, "https://vw.local:8443/api");
@@ -2152,9 +2178,9 @@ fn test_config_setup_option2_vaultwarden_official_certs() {
     let mut writer = Vec::new();
 
     let mut config = sw_config::ConfigFile::default();
-    let prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
+    let mut prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
 
-    setup_config_flow(prompt_fn, &mut config).expect("Option 2 setup should succeed");
+    setup_config_flow(&mut prompt_fn, &mut config).expect("Option 2 setup should succeed");
 
     assert_eq!(config.identity_url, "https://vw.example.com/identity");
     assert_eq!(config.api_url, "https://vw.example.com/api");
@@ -2173,9 +2199,9 @@ fn test_config_setup_option3_manual() {
     let mut writer = Vec::new();
 
     let mut config = sw_config::ConfigFile::default();
-    let prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
+    let mut prompt_fn = |msg: &str| prompt_from_io(&mut reader, &mut writer, msg);
 
-    setup_config_flow(prompt_fn, &mut config).expect("Option 3 setup should succeed");
+    setup_config_flow(&mut prompt_fn, &mut config).expect("Option 3 setup should succeed");
 
     assert_eq!(config.identity_url, "https://auth.company.lan");
     assert_eq!(config.api_url, "https://api.company.lan");
@@ -2201,7 +2227,7 @@ async fn test_cli_config_setup_and_get_integration() {
         },
     };
 
-    let output = handle_command(&cli_setup, |msg| {
+    let output = handle_command(&cli_setup, &mut |msg| {
         prompt_from_io(&mut reader, &mut writer, msg)
     })
     .await
@@ -2221,7 +2247,7 @@ async fn test_cli_config_setup_and_get_integration() {
         },
     };
 
-    let get_output = handle_command(&cli_get, |_| unreachable!())
+    let get_output = handle_command(&cli_get, &mut |_| unreachable!())
         .await
         .expect("config get should succeed");
 
@@ -2347,7 +2373,7 @@ async fn test_cli_login_unlock_sync_integration_sequence() {
         },
     };
 
-    let login_res = handle_command(&cli_login, |msg| {
+    let login_res = handle_command(&cli_login, &mut |msg| {
         if msg.contains("PIN") {
             Ok(pin.to_string())
         } else {
@@ -2368,7 +2394,7 @@ async fn test_cli_login_unlock_sync_integration_sequence() {
         },
     };
 
-    let unlock_res = handle_command(&cli_unlock, |_| unreachable!())
+    let unlock_res = handle_command(&cli_unlock, &mut |_| unreachable!())
         .await
         .expect("Unlock step should succeed");
     assert!(unlock_res.contains("Bóveda desbloqueada con éxito"));
@@ -2381,7 +2407,7 @@ async fn test_cli_login_unlock_sync_integration_sequence() {
         command: Commands::Sync,
     };
 
-    let sync_res = handle_command(&cli_sync, |msg| {
+    let sync_res = handle_command(&cli_sync, &mut |msg| {
         if msg.contains("PIN") {
             Ok(pin.to_string())
         } else {
@@ -2479,7 +2505,7 @@ async fn test_cli_logins_create_server_failure_propagates_error() {
         },
     };
 
-    let res = handle_command(&cli, |_| unreachable!()).await;
+    let res = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(res.is_err(), "Creation should fail when server returns 500");
     let err_msg = res.unwrap_err().to_string();
     assert!(
@@ -2591,7 +2617,7 @@ async fn test_cli_logins_create_server_success_inserts_item() {
         },
     };
 
-    let res = handle_command(&cli, |_| unreachable!()).await;
+    let res = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(
         res.is_ok(),
         "Creation should succeed when server returns 200 with id: {:?}",
@@ -2662,7 +2688,7 @@ async fn test_cli_logins_create_fails_when_profile_not_synced() {
         },
     };
 
-    let res = handle_command(&cli, |_| unreachable!()).await;
+    let res = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(
         res.is_err(),
         "Should return error when profile is not synced"
@@ -2767,7 +2793,7 @@ async fn test_cli_login_interactive_2fa_totp_success() {
         },
     };
 
-    let result = handle_command(&cli, |prompt_str| {
+    let result = handle_command(&cli, &mut |prompt_str| {
         if prompt_str.contains("Selecciona un método") {
             Ok("0".to_string())
         } else if prompt_str.contains("código de verificación") {
@@ -2870,7 +2896,7 @@ async fn test_cli_login_api_key_success() {
         },
     };
 
-    let result = handle_command(&cli, |_| unreachable!()).await;
+    let result = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(
         result.is_ok(),
         "API key login should succeed: {:?}",
@@ -3043,13 +3069,13 @@ fn test_setup_config_flow_validation_errors() {
     let mut cfg = sw_config::ConfigFile::default();
 
     // Opción inválida
-    let res = setup_config_flow(|_| Ok("99".to_string()), &mut cfg);
+    let res = setup_config_flow(&mut |_| Ok("99".to_string()), &mut cfg);
     assert!(matches!(res.unwrap_err(), CliError::Other(msg) if msg.contains("Opción inválida")));
 
     // Opción 2 con URL vacía
     let mut step = 0;
     let res = setup_config_flow(
-        |_| {
+        &mut |_| {
             step += 1;
             if step == 1 {
                 Ok("2".to_string())
@@ -3066,7 +3092,7 @@ fn test_setup_config_flow_validation_errors() {
     // Opción 3 con Identity URL vacía
     let mut step3 = 0;
     let res = setup_config_flow(
-        |_| {
+        &mut |_| {
             step3 += 1;
             if step3 == 1 {
                 Ok("3".to_string())
@@ -3083,7 +3109,7 @@ fn test_setup_config_flow_validation_errors() {
     // Opción 3 con API URL vacía
     let mut step3_api = 0;
     let res = setup_config_flow(
-        |_| {
+        &mut |_| {
             step3_api += 1;
             match step3_api {
                 1 => Ok("3".to_string()),
@@ -3100,7 +3126,7 @@ fn test_setup_config_flow_validation_errors() {
     // Opción 3 con Notifications URL vacía
     let mut step3_notif = 0;
     let res = setup_config_flow(
-        |_| {
+        &mut |_| {
             step3_notif += 1;
             match step3_notif {
                 1 => Ok("3".to_string()),
@@ -3161,7 +3187,7 @@ async fn test_agent_start_terminates_on_agent_bind_failure() {
             action: AgentCommands::Start { no_ssh: true },
         },
     );
-    let res = handle_command(&cli, |_| Ok(String::new())).await;
+    let res = handle_command(&cli, &mut |_| Ok(String::new())).await;
     assert!(res.is_ok());
     let msg = res.unwrap();
     assert!(msg.contains("Agente finalizado en"));
@@ -3176,7 +3202,7 @@ async fn test_agent_start_terminates_on_agent_and_ssh_failure() {
             action: AgentCommands::Start { no_ssh: false },
         },
     );
-    let res = handle_command(&cli, |_| Ok(String::new())).await;
+    let res = handle_command(&cli, &mut |_| Ok(String::new())).await;
     assert!(res.is_ok());
     let msg = res.unwrap();
     assert!(msg.contains("Agente finalizado en"));
@@ -3197,7 +3223,7 @@ async fn test_config_set_empty_urls_validation() {
             },
         },
     };
-    let err_srv = handle_command(&cli_srv, |_| Ok(String::new()))
+    let err_srv = handle_command(&cli_srv, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(
@@ -3214,7 +3240,7 @@ async fn test_config_set_empty_urls_validation() {
             },
         },
     };
-    let err_id = handle_command(&cli_id, |_| Ok(String::new()))
+    let err_id = handle_command(&cli_id, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(
@@ -3231,7 +3257,7 @@ async fn test_config_set_empty_urls_validation() {
             },
         },
     };
-    let err_api = handle_command(&cli_api, |_| Ok(String::new()))
+    let err_api = handle_command(&cli_api, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(
@@ -3248,7 +3274,7 @@ async fn test_config_set_empty_urls_validation() {
             },
         },
     };
-    let err_notif = handle_command(&cli_notif, |_| Ok(String::new()))
+    let err_notif = handle_command(&cli_notif, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(
@@ -3298,7 +3324,7 @@ async fn test_ssh_subcommands() {
             ssh_command: SshCommands::List,
         },
     );
-    let res_list = handle_command(&cli_list, |_| Ok(String::new()))
+    let res_list = handle_command(&cli_list, &mut |_| Ok(String::new()))
         .await
         .unwrap();
     assert!(res_list.contains("No hay claves SSH registradas."));
@@ -3311,7 +3337,7 @@ async fn test_ssh_subcommands() {
             },
         },
     );
-    let err_add = handle_command(&cli_add_empty, |_| Ok(String::new()))
+    let err_add = handle_command(&cli_add_empty, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     match err_add {
@@ -3329,7 +3355,7 @@ async fn test_ssh_subcommands() {
             },
         },
     );
-    let res_import = handle_command(&cli_add_file, |_| Ok(String::new()))
+    let res_import = handle_command(&cli_add_file, &mut |_| Ok(String::new()))
         .await
         .unwrap();
     assert!(res_import.contains("Registrando clave SSH imported_key"));
@@ -3342,7 +3368,7 @@ async fn test_ssh_subcommands() {
             },
         },
     );
-    let res_add = handle_command(&cli_add_ok, |_| Ok(String::new()))
+    let res_add = handle_command(&cli_add_ok, &mut |_| Ok(String::new()))
         .await
         .unwrap();
     assert!(res_add.contains("Registrando clave SSH id_ed25519"));
@@ -3443,7 +3469,7 @@ async fn test_cli_login_2fa_email_provider_success() {
         },
     };
 
-    let result = handle_command(&cli, |prompt_str| {
+    let result = handle_command(&cli, &mut |prompt_str| {
         if prompt_str.contains("Selecciona un método") {
             Ok("1".to_string())
         } else if prompt_str.contains("código de verificación") {
@@ -3551,7 +3577,7 @@ async fn test_cli_login_2fa_email_send_fails_but_continues() {
         },
     };
 
-    let result = handle_command(&cli, |prompt_str| {
+    let result = handle_command(&cli, &mut |prompt_str| {
         if prompt_str.contains("Selecciona un método") {
             Ok("1".to_string())
         } else if prompt_str.contains("código de verificación") {
@@ -3653,7 +3679,7 @@ async fn test_cli_login_2fa_invalid_provider_falls_back_to_totp() {
         },
     };
 
-    let result = handle_command(&cli, |prompt_str| {
+    let result = handle_command(&cli, &mut |prompt_str| {
         if prompt_str.contains("Selecciona un método") {
             Ok("invalid_provider".to_string())
         } else if prompt_str.contains("código de verificación") {
@@ -3736,7 +3762,7 @@ async fn test_cli_login_2fa_code_invalid() {
         },
     };
 
-    let result = handle_command(&cli, |prompt_str| {
+    let result = handle_command(&cli, &mut |prompt_str| {
         if prompt_str.contains("Selecciona un método") {
             Ok("0".to_string())
         } else if prompt_str.contains("código de verificación") {
@@ -3765,7 +3791,7 @@ async fn test_cli_login_empty_server_flag() {
             client_secret: None,
         },
     };
-    let res = handle_command(&cli, |_| Ok(String::new())).await;
+    let res = handle_command(&cli, &mut |_| Ok(String::new())).await;
     assert!(res.is_err());
     match res.unwrap_err() {
         CliError::Other(msg) => {
@@ -3860,7 +3886,7 @@ async fn test_cli_login_apikey_from_env_vars() {
         },
     };
 
-    let result = handle_command(&cli, |_| unreachable!()).await;
+    let result = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(
         result.is_ok(),
         "ApiKey login from env failed: {:?}",
@@ -3953,7 +3979,7 @@ async fn test_cli_login_apikey_prompts_missing_credentials() {
         },
     };
 
-    let result = handle_command(&cli, |prompt_str| {
+    let result = handle_command(&cli, &mut |prompt_str| {
         if prompt_str.contains("client_id") {
             Ok("prompt_cid".to_string())
         } else if prompt_str.contains("client_secret") {
@@ -4052,14 +4078,14 @@ async fn test_cli_login_with_existing_pin_unlocks_config_or_fails() {
         },
     };
 
-    let res_err = handle_command(&cli, |_| Ok("wrong_pin".to_string())).await;
+    let res_err = handle_command(&cli, &mut |_| Ok("wrong_pin".to_string())).await;
     assert!(res_err.is_err());
     match res_err.unwrap_err() {
         CliError::Config(msg) => assert!(msg.contains("PIN incorrecto")),
         other => panic!("Unexpected error: {:?}", other),
     }
 
-    let res_ok = handle_command(&cli, |_| Ok("1234".to_string())).await;
+    let res_ok = handle_command(&cli, &mut |_| Ok("1234".to_string())).await;
     assert!(res_ok.is_ok());
 }
 
@@ -4107,7 +4133,7 @@ async fn test_cli_sync_rate_limit_exceeded() {
         command: Commands::Sync,
     };
 
-    let res = handle_command(&cli, |_| unreachable!()).await;
+    let res = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(res.is_err());
     match res.unwrap_err() {
         CliError::Other(msg) => assert!(msg.contains("bloqueado temporalmente")),
@@ -4159,7 +4185,7 @@ async fn test_cli_sync_server_error() {
         command: Commands::Sync,
     };
 
-    let res = handle_command(&cli, |_| unreachable!()).await;
+    let res = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(res.is_err());
     match res.unwrap_err() {
         CliError::Other(msg) => assert!(msg.contains("Error al sincronizar con el servidor")),
@@ -4216,12 +4242,12 @@ async fn test_cli_sync_with_pin_prompt_wrong_and_correct() {
         command: Commands::Sync,
     };
 
-    let res_err = handle_command(&cli, |_| Ok("wrong".to_string())).await;
+    let res_err = handle_command(&cli, &mut |_| Ok("wrong".to_string())).await;
     assert!(
         matches!(res_err.unwrap_err(), CliError::Config(msg) if msg.contains("PIN incorrecto"))
     );
 
-    let res_ok = handle_command(&cli, |_| Ok("4321".to_string())).await;
+    let res_ok = handle_command(&cli, &mut |_| Ok("4321".to_string())).await;
     assert!(res_ok.is_ok());
 }
 
@@ -4238,7 +4264,7 @@ async fn test_cli_logins_empty_name_validations() {
             filter: None,
         },
     };
-    let err_get = handle_command(&cli_get, |_| Ok(String::new()))
+    let err_get = handle_command(&cli_get, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(
@@ -4256,7 +4282,7 @@ async fn test_cli_logins_empty_name_validations() {
             filter: None,
         },
     };
-    let err_del = handle_command(&cli_del, |_| Ok(String::new()))
+    let err_del = handle_command(&cli_del, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(
@@ -4276,7 +4302,7 @@ async fn test_cli_logins_empty_name_validations() {
             filter: None,
         },
     };
-    let err_create = handle_command(&cli_create, |_| Ok(String::new()))
+    let err_create = handle_command(&cli_create, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(
@@ -4326,14 +4352,14 @@ async fn test_cli_logins_create_error_payload_propagates() {
         },
     };
 
-    let err1 = handle_command(&cli, |_| Ok(String::new()))
+    let err1 = handle_command(&cli, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(
         matches!(err1, CliError::AgentError(msg) if msg.contains("Error interno al crear cipher"))
     );
 
-    let err2 = handle_command(&cli, |_| Ok(String::new()))
+    let err2 = handle_command(&cli, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(matches!(err2, CliError::AgentError(msg) if msg.contains("Error al crear el acceso")));
@@ -4368,7 +4394,7 @@ async fn test_cli_logins_list_filter_matches_and_no_matches() {
             filter: Some("octocat".to_string()),
         },
     };
-    let out_match = handle_command(&cli_match, |_| Ok(String::new()))
+    let out_match = handle_command(&cli_match, &mut |_| Ok(String::new()))
         .await
         .unwrap();
     assert!(out_match.contains("GitHub"));
@@ -4383,7 +4409,7 @@ async fn test_cli_logins_list_filter_matches_and_no_matches() {
             filter: Some("goog".to_string()),
         },
     };
-    let out_match_name = handle_command(&cli_match_name, |_| Ok(String::new()))
+    let out_match_name = handle_command(&cli_match_name, &mut |_| Ok(String::new()))
         .await
         .unwrap();
     assert!(out_match_name.contains("Google"));
@@ -4398,7 +4424,7 @@ async fn test_cli_logins_list_filter_matches_and_no_matches() {
             filter: Some("nonexistent".to_string()),
         },
     };
-    let out_no_match = handle_command(&cli_no_match, |_| Ok(String::new()))
+    let out_no_match = handle_command(&cli_no_match, &mut |_| Ok(String::new()))
         .await
         .unwrap();
     assert!(out_no_match.contains("No se encontraron accesos guardados."));
@@ -4437,7 +4463,7 @@ async fn test_cli_unlock_with_corrupt_config_ignores_and_proceeds() {
         },
     };
 
-    let res = handle_command(&cli, |_| Ok(String::new())).await;
+    let res = handle_command(&cli, &mut |_| Ok(String::new())).await;
     assert!(res.is_ok());
     assert!(res.unwrap().contains("Bóveda desbloqueada con éxito"));
 }
@@ -4477,7 +4503,7 @@ async fn test_cli_pin_commands_interactive_prompts() {
             action: PinCommands::Set { pin: None },
         },
     };
-    let res_set = handle_command(&cli_set, |_| Ok("5555".to_string()))
+    let res_set = handle_command(&cli_set, &mut |_| Ok("5555".to_string()))
         .await
         .unwrap();
     assert!(res_set.contains("PIN configurado exitosamente"));
@@ -4494,7 +4520,7 @@ async fn test_cli_pin_commands_interactive_prompts() {
         },
     };
     let mut upd_count = 0;
-    let res_upd = handle_command(&cli_upd, |_| {
+    let res_upd = handle_command(&cli_upd, &mut |_| {
         upd_count += 1;
         if upd_count == 1 {
             Ok("5555".to_string())
@@ -4622,7 +4648,7 @@ async fn test_cli_login_with_env_email_and_password() {
         },
     };
 
-    let res = handle_command(&cli, |_| unreachable!()).await;
+    let res = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(res.is_ok());
 }
 
@@ -4689,7 +4715,7 @@ async fn test_cli_login_config_file_not_found_creates_default() {
         },
     };
 
-    let res = handle_command(&cli, |_| unreachable!()).await;
+    let res = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(res.is_ok());
     assert!(config_file_path.exists());
 }
@@ -4780,7 +4806,7 @@ async fn test_cli_login_2fa_empty_providers_list() {
         },
     };
 
-    let result = handle_command(&cli, |prompt_str| {
+    let result = handle_command(&cli, &mut |prompt_str| {
         if prompt_str.contains("Selecciona un método") {
             Ok("0".to_string())
         } else if prompt_str.contains("código de verificación") {
@@ -4809,7 +4835,9 @@ async fn test_config_set_server_insecure_flag() {
             },
         },
     };
-    let res = handle_command(&cli, |_| Ok(String::new())).await.unwrap();
+    let res = handle_command(&cli, &mut |_| Ok(String::new()))
+        .await
+        .unwrap();
     assert!(res.contains("Servidor configurado a https://vaultwarden.local"));
 
     let saved = sw_config::ConfigFile::load_from_file(&cfg_path).unwrap();
@@ -4826,7 +4854,7 @@ async fn test_handle_command_migrate() {
             source: "dummy".to_string(),
         },
     };
-    let _ = handle_command(&cli, |_| Ok(String::new())).await;
+    let _ = handle_command(&cli, &mut |_| Ok(String::new())).await;
 }
 
 #[tokio::test]
@@ -4844,7 +4872,7 @@ async fn test_cli_config_setup_command_with_self_signed() {
     };
 
     let mut step = 0;
-    let res = handle_command(&cli, |_| {
+    let res = handle_command(&cli, &mut |_| {
         step += 1;
         match step {
             1 => Ok("2".to_string()),
@@ -4877,7 +4905,7 @@ async fn test_cli_config_setup_command_without_self_signed() {
     };
 
     let mut step = 0;
-    let res = handle_command(&cli, |_| {
+    let res = handle_command(&cli, &mut |_| {
         step += 1;
         match step {
             1 => Ok("2".to_string()),
@@ -4956,7 +4984,7 @@ async fn test_cli_sync_with_default_vault_paths() {
         command: Commands::Sync,
     };
 
-    let res = handle_command(&cli, |_| unreachable!()).await;
+    let res = handle_command(&cli, &mut |_| unreachable!()).await;
     assert!(res.is_ok());
 }
 
@@ -4993,7 +5021,9 @@ async fn test_cli_logins_create_status_ok_payload() {
         },
     };
 
-    let res = handle_command(&cli, |_| Ok(String::new())).await.unwrap();
+    let res = handle_command(&cli, &mut |_| Ok(String::new()))
+        .await
+        .unwrap();
     assert!(res.contains("Acceso 'my_site' creado exitosamente"));
 }
 
@@ -5056,7 +5086,7 @@ async fn test_sync_without_pin_derives_empty_key() {
         command: Commands::Sync,
     };
 
-    let output = handle_command(&cli, |_| {
+    let output = handle_command(&cli, &mut |_| {
         panic!("No se debe pedir PIN si config_key_hash está vacío")
     })
     .await
@@ -5143,7 +5173,7 @@ async fn test_login_prompts_missing_email_and_password() {
     std::env::remove_var("BW_EMAIL");
     std::env::remove_var("BW_PASSWORD");
 
-    let result = handle_command(&cli, |prompt_str| {
+    let result = handle_command(&cli, &mut |prompt_str| {
         if prompt_str.contains("email") {
             Ok(email.to_string())
         } else if prompt_str.contains("contraseña") {
@@ -5253,7 +5283,7 @@ async fn test_login_2fa_default_totp_when_no_providers() {
         },
     };
 
-    let result = handle_command(&cli, |prompt_str| {
+    let result = handle_command(&cli, &mut |prompt_str| {
         if prompt_str.contains("Selecciona un método") {
             Ok("".to_string())
         } else if prompt_str.contains("código de verificación") {
@@ -5292,7 +5322,9 @@ async fn test_config_get_insecure_no() {
         },
     };
 
-    let res = handle_command(&cli, |_| Ok(String::new())).await.unwrap();
+    let res = handle_command(&cli, &mut |_| Ok(String::new()))
+        .await
+        .unwrap();
     assert!(res.contains("Aceptar certs inv: No"));
     assert!(res.contains("Sesión iniciada:   No"));
 }
@@ -5367,7 +5399,9 @@ async fn test_setup_systemd_dry_run_does_not_write() {
         },
     };
 
-    let res = handle_command(&cli, |_| Ok(String::new())).await.unwrap();
+    let res = handle_command(&cli, &mut |_| Ok(String::new()))
+        .await
+        .unwrap();
     assert!(res.contains("=== "));
     assert!(res.contains("silverwarden.service ==="));
     assert!(res.contains("org.silverwarden.unlock.policy ==="));
@@ -5401,7 +5435,9 @@ async fn test_setup_systemd_no_enable_writes_files() {
         },
     };
 
-    let res = handle_command(&cli, |_| Ok(String::new())).await.unwrap();
+    let res = handle_command(&cli, &mut |_| Ok(String::new()))
+        .await
+        .unwrap();
     assert!(res.contains("Instalado:"));
 
     let unit_path = temp_dir
@@ -5439,7 +5475,7 @@ async fn test_setup_systemd_with_enable() {
         },
     };
 
-    let res = handle_command(&cli, |_| Ok(String::new())).await;
+    let res = handle_command(&cli, &mut |_| Ok(String::new())).await;
     assert!(res.is_ok());
     let out = res.unwrap();
     assert!(out.contains("Instalado:"));
@@ -5463,7 +5499,7 @@ async fn test_setup_systemd_missing_home() {
         },
     };
 
-    let err = handle_command(&cli, |_| Ok(String::new()))
+    let err = handle_command(&cli, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(matches!(err, CliError::Config(_)));
@@ -5491,7 +5527,7 @@ async fn test_setup_systemd_missing_systemctl_and_systemd_analyze() {
         },
     };
 
-    let res = handle_command(&cli, |_| Ok(String::new())).await;
+    let res = handle_command(&cli, &mut |_| Ok(String::new())).await;
     assert!(res.is_ok());
     let out = res.unwrap();
     assert!(out.contains("Instalado:"));
@@ -5541,7 +5577,7 @@ async fn test_setup_systemd_mock_binaries_warning_and_failure() {
         },
     };
 
-    let res = handle_command(&cli, |_| Ok(String::new())).await;
+    let res = handle_command(&cli, &mut |_| Ok(String::new())).await;
     assert!(res.is_ok());
     let out = res.unwrap();
     assert!(out.contains("systemd-analyze verify advirtió: mock analyze warning"));
@@ -5564,7 +5600,7 @@ async fn test_config_set_empty_specific_urls() {
             },
         },
     };
-    let err = handle_command(&cli_id, |_| Ok(String::new()))
+    let err = handle_command(&cli_id, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(matches!(err, CliError::Other(msg) if msg.contains("identity")));
@@ -5579,7 +5615,7 @@ async fn test_config_set_empty_specific_urls() {
             },
         },
     };
-    let err = handle_command(&cli_api, |_| Ok(String::new()))
+    let err = handle_command(&cli_api, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(matches!(err, CliError::Other(msg) if msg.contains("API")));
@@ -5594,7 +5630,7 @@ async fn test_config_set_empty_specific_urls() {
             },
         },
     };
-    let err = handle_command(&cli_notif, |_| Ok(String::new()))
+    let err = handle_command(&cli_notif, &mut |_| Ok(String::new()))
         .await
         .unwrap_err();
     assert!(matches!(err, CliError::Other(msg) if msg.contains("notifications")));

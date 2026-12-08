@@ -1,0 +1,52 @@
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.35.1
+    container_name: silverwarden-vaultwarden
+    restart: unless-stopped
+    environment:
+      DOMAIN: "https://localhost"
+      SIGNUPS_ALLOWED: "true"
+      INVITATIONS_ALLOWED: "true"
+      WEBSOCKET_ENABLED: "true"
+    volumes:
+      - vaultwarden-data:/data
+    networks:
+      - silverwarden
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/alive >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  caddy:
+    image: caddy:2.10-alpine
+    container_name: silverwarden-caddy
+    restart: unless-stopped
+    depends_on:
+      vaultwarden:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - silverwarden
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsSk -o /dev/null https://localhost/alive || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+volumes:
+  vaultwarden-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  silverwarden:
+    driver: bridge

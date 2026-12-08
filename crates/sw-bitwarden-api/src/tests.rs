@@ -1825,3 +1825,524 @@ fn caracterizacion_decrypt_enc_key_vacio() {
     let err = decrypt_enc_key("", &[0u8; 64]).expect_err("vacío debe fallar");
     assert_eq!(err.to_string(), "Authentication error: enc_key is empty");
 }
+
+#[tokio::test]
+async fn test_login_with_password_rate_limit() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(429).set_body_string("Too many requests"))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_with_password("user@example.com", "hash", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::RateLimitExceeded));
+}
+
+#[tokio::test]
+async fn test_login_with_password_2fa() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
+            "error": "invalid_grant",
+            "TwoFactorProviders": [0, 1],
+            "TwoFactorToken": "2fa-token-xyz"
+        })))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_with_password("user@example.com", "hash", "dev-uuid")
+        .await
+        .unwrap_err();
+    match err {
+        ApiError::TwoFactorRequired { providers, token } => {
+            assert_eq!(providers, vec![0, 1]);
+            assert_eq!(token, "2fa-token-xyz");
+        }
+        other => panic!("expected TwoFactorRequired, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_login_with_password_invalid_credentials() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(401).set_body_string("Unauthorized"))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_with_password("user@example.com", "bad-hash", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::InvalidCredentials));
+}
+
+#[tokio::test]
+async fn test_login_with_password_server_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(500).set_body_string("Internal server error"))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_with_password("user@example.com", "hash", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::Auth(msg) if msg.contains("500")));
+}
+
+#[tokio::test]
+async fn test_login_with_password_parse_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("not-valid-json"))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_with_password("user@example.com", "hash", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, ApiError::Auth(msg) if msg.contains("Failed to parse login token response"))
+    );
+}
+
+#[tokio::test]
+async fn test_login_empty_key() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "access_token": "tok",
+            "expires_in": 3600,
+            "token_type": "Bearer",
+            "refresh_token": "ref",
+            "Key": ""
+        })))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login("user@example.com", "password", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, ApiError::Auth(msg) if msg.contains("Login succeeded but server did not return an encryption key"))
+    );
+}
+
+#[tokio::test]
+async fn test_login_decrypt_failure() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "access_token": "tok",
+            "expires_in": 3600,
+            "token_type": "Bearer",
+            "refresh_token": "ref",
+            "Key": "2.invalid|ciphertext|mac"
+        })))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login("user@example.com", "password", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::Auth(_)));
+}
+
+#[tokio::test]
+async fn test_login_with_api_key_rate_limit() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(429).set_body_string("Too many requests"))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_with_api_key("cid", "csecret", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::RateLimitExceeded));
+}
+
+#[tokio::test]
+async fn test_login_with_api_key_auth_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(401).set_body_string("invalid_client"))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_with_api_key("cid", "bad-secret", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, ApiError::Auth(msg) if msg.contains("Credenciales de API Key inválidas"))
+    );
+}
+
+#[tokio::test]
+async fn test_login_with_api_key_server_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(500).set_body_string("backend down"))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_with_api_key("cid", "csecret", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, ApiError::Auth(msg) if msg.contains("Login with API key failed with status 500"))
+    );
+}
+
+#[tokio::test]
+async fn test_login_with_api_key_parse_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{not-json"))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_with_api_key("cid", "csecret", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, ApiError::Auth(msg) if msg.contains("Failed to parse login token response"))
+    );
+}
+
+#[tokio::test]
+async fn test_login_api_key_empty_key() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "access_token": "api_tok",
+            "expires_in": 3600,
+            "token_type": "Bearer",
+            "refresh_token": "api_ref",
+            "Key": ""
+        })))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .login_api_key("cid", "csecret", "user@example.com", "password", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, ApiError::Auth(msg) if msg.contains("Login with API key succeeded but server did not return an encryption key"))
+    );
+}
+
+#[tokio::test]
+async fn test_complete_2fa_unsupported_provider() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100
+        })))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .complete_2fa(
+            "user@example.com",
+            "password",
+            "two-factor-tok",
+            "123456",
+            99,
+            "dev-uuid",
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::NotImplemented(msg) if msg.contains("99")));
+}
+
+#[tokio::test]
+async fn test_complete_2fa_empty_key() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "access_token": "tok_2fa",
+            "expires_in": 3600,
+            "token_type": "Bearer",
+            "refresh_token": "ref_2fa",
+            "Key": ""
+        })))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .complete_2fa(
+            "user@example.com",
+            "password",
+            "two-factor-tok",
+            "123456",
+            0,
+            "dev-uuid",
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, ApiError::Auth(msg) if msg.contains("El servidor no devolvió una clave de cifrado (Key) tras el 2FA"))
+    );
+}
+
+#[tokio::test]
+async fn test_complete_fido2_stub() {
+    let client = AuthenticatedClient::from_token_with_options(
+        "http://127.0.0.1:1",
+        "http://127.0.0.1:1",
+        LoginToken::default(),
+        false,
+    );
+    let err = client
+        .complete_fido2("user@example.com", "hash", "tok", "dev-uuid")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::NotImplemented(_)));
+}
+
+#[tokio::test]
+async fn test_standalone_wrappers() {
+    let server = MockServer::start().await;
+    let email = "wrapper@example.com";
+    let password = "wrapper-password";
+    let device_uuid = "wrapper-device-uuid";
+
+    let kdf_config = sw_crypto::KdfConfig {
+        kdf_type: sw_crypto::KdfType::Pbkdf2,
+        iterations: 100,
+        memory: None,
+        parallelism: None,
+    };
+    let master_key =
+        sw_crypto::derive_master_key(password.as_bytes(), email, &kdf_config).expect("master key");
+    let master_hash = derive_master_password_hash(master_key.as_slice(), password);
+    let stretched = sw_crypto::stretch_key(&master_key).expect("stretched");
+
+    let raw_user_sym_key = [42u8; 64];
+    let enc_key = sw_vault::encrypt_with(
+        &raw_user_sym_key,
+        sw_vault::EncStringType::AesCbc256HmacSha256B64,
+        &stretched,
+    )
+    .expect("encrypted enc_key")
+    .to_string_repr()
+    .expect("repr");
+
+    Mock::given(method("POST"))
+        .and(path("/accounts/prelogin"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "kdf": 0,
+            "kdfIterations": 100
+        })))
+        .mount(&server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .and(body_string_contains("grant_type=password"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "access_token": "pw_access_token",
+            "expires_in": 3600,
+            "token_type": "Bearer",
+            "refresh_token": "pw_refresh",
+            "Key": enc_key
+        })))
+        .mount(&server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/connect/token"))
+        .and(body_string_contains("grant_type=client_credentials"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "access_token": "api_access_token",
+            "expires_in": 3600,
+            "token_type": "Bearer",
+            "refresh_token": "api_refresh",
+            "Key": enc_key
+        })))
+        .mount(&server)
+        .await;
+
+    let client = AuthenticatedClient::from_token_with_options(
+        server.uri(),
+        server.uri(),
+        LoginToken::default(),
+        false,
+    );
+
+    let cfg = prelogin(&client, email).await.expect("prelogin wrapper");
+    assert_eq!(cfg.iterations, 100);
+
+    let pw_tok = login_with_password(&client, email, &master_hash, device_uuid)
+        .await
+        .expect("login_with_password wrapper");
+    assert_eq!(pw_tok.access_token, "pw_access_token");
+
+    let (full_pw_tok, pw_key) = login(&client, email, password, device_uuid)
+        .await
+        .expect("login wrapper");
+    assert_eq!(full_pw_tok.access_token, "pw_access_token");
+    assert_eq!(pw_key, raw_user_sym_key);
+
+    let api_tok = login_with_api_key(&client, "cid", "csecret", device_uuid)
+        .await
+        .expect("login_with_api_key wrapper");
+    assert_eq!(api_tok.access_token, "api_access_token");
+
+    let (full_api_tok, api_key) =
+        login_api_key(&client, "cid", "csecret", email, password, device_uuid)
+            .await
+            .expect("login_api_key wrapper");
+    assert_eq!(full_api_tok.access_token, "api_access_token");
+    assert_eq!(api_key, raw_user_sym_key);
+}
+
+#[test]
+fn test_decrypt_enc_key_empty() {
+    let err = decrypt_enc_key("", &[0u8; 64]).unwrap_err();
+    assert!(matches!(err, ApiError::Auth(msg) if msg.contains("enc_key is empty")));
+}
+
+#[test]
+fn test_decrypt_enc_key_invalid() {
+    let err = decrypt_enc_key("invalid", &[0u8; 64]).unwrap_err();
+    assert!(matches!(err, ApiError::Auth(msg) if msg.contains("Failed to parse EncString")));
+}

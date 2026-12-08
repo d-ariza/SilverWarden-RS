@@ -2037,3 +2037,56 @@ Ver `docs/smoke-test-m1-m6.md` para el procedimiento completo y la tabla de ejec
 - Bug corregido: Status devolvía `logged_in: true` estando bloqueado.
 
 **Evidencia:** [salida de comandos, capturas si aplica]
+
+---
+
+## 8. Milestone M7: Login gráfico + 2FA ([SW-065])
+
+**Fecha:** 2026-12-04
+**Objetivo:** Permitir que la GUI inicie sesión contra Bitwarden/Vaultwarden (contraseña maestra o API key), complete 2FA TOTP/email y persista la sesión cifrada con el PIN, sin usar la terminal.
+
+### Decisiones aplicadas
+- **D1/D2:** el login HTTP vive en `sw-agent`; `Request::Login` es stateless y el reintento 2FA reenvía las credenciales junto con `two_factor_code`, `two_factor_provider` y `two_factor_token`.
+- **D3:** el PIN forma parte de `LoginRequest`; se reutilizan `handle_pin_set_value`/`unlock_with_params` para que el token quede cifrado con la misma clave que usará `Unlock`.
+- **D4:** se eliminó `#[serde(alias = "Login")]` de `SetSession` para evitar la colisión con la nueva acción.
+- **D5:** `LoginResult` se declara antes de `Ack` y `two_factor_required` es obligatorio para desambiguar `ResponseData` (`untagged`).
+- **D6:** `LoginRequest` implementa `Debug` redactado; la contraseña se envuelve en `zeroize::Zeroizing<String>`.
+- **D7:** el login no sincroniza; la GUI llama a `Sync` después y navega a `/vault`.
+
+### Archivos modificados
+- `crates/sw-ipc/src/dto.rs`: `LoginRequest`, `LoginResult`, variante `ResponseData::LoginResult`, `From<LoginResult>`.
+- `crates/sw-ipc/src/lib.rs`: `Request::Login`, eliminación del alias `Login`, reexports.
+- `crates/sw-ipc/src/tests.rs`: golden JSON (completo y mínimo), `Debug` redactado, round-trip, colisión de alias y export TS.
+- `crates/sw-agent/src/handlers/login.rs`: handler completo (password, API key, TOTP, email, reenvío, PIN y persistencia).
+- `crates/sw-agent/src/lib.rs`: `AgentError::RateLimit`, dispatch de `Login`, export del handler.
+- `crates/sw-agent/src/tests.rs`: 12 tests de login con `wiremock` (incluye 401, 429, PIN incorrecto, PIN requerido y reinicio + `Unlock`).
+- `crates/sw-client/src/lib.rs`: `AgentClient::login()`, `ClientError::RateLimit`, test de conveniencia y mapeo.
+- `crates/sw-cli/src/main.rs`: mapeo de `ClientError::RateLimit` a mensaje accionable.
+- `crates/sw-gui/src-tauri/src/lib.rs`: comando `login` y registro en `generate_handler!`.
+- `crates/sw-gui/src/lib/api/agent.ts`: `agent.login()`.
+- `crates/sw-gui/src/lib/api/agent.test.ts`: Vitest del gateway.
+- `crates/sw-gui/src/routes/setup/+page.svelte`: flujo credenciales → 2FA, PIN, API key, loading/error/disabled.
+- `crates/sw-gui/src/routes/login/+page.svelte`: estados `needs_setup`/`logged_out` con CTA a `/setup`.
+- `scripts/check-generated-types.sh`: `LoginRequest.ts` y `LoginResult.ts`.
+
+### Controles y resultados reales
+
+| Control | Comando | Resultado real |
+|---|---|---|
+| Formato | `cargo fmt --all -- --check` | `exit 0` (0 diffs) |
+| Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | `exit 0` (0 warnings) |
+| Tests workspace | `cargo test --workspace` | **591 passed; 0 failed; 5 ignored** |
+| Tamaño de archivos | `./scripts/check-file-size.sh` | 74 archivos, 0 violaciones, 5 avisos |
+| Tipos generados | `./scripts/check-generated-types.sh` | 9 archivos TS, sin `any` |
+| GUI check | `npm run check` | 0 errores / 0 warnings |
+| GUI tests | `npm run test` | 9 passed |
+| GUI build | `npm run build` | OK |
+| Tauri | `cargo check --locked` en `src-tauri` | OK |
+
+### Cobertura de los tests nuevos
+- `sw-ipc`: contrato de `Login`, `Debug` sin secretos, round-trip `LoginResult` y rechazo del alias legacy.
+- `sw-agent`: password OK, 2FA requerido, TOTP OK, email enviado, API key OK, 401, 429, código 2FA inválido, PIN incorrecto, PIN faltante y persistencia tras reinicio.
+- `sw-client`: `login()` envía `Request::Login`; `rate_limit` mapea a `ClientError::RateLimit`.
+- GUI: `agent.login` invoca el comando `login` con `{ request }`.
+
+> Pendiente para SW-069: Playwright E2E con Vaultwarden en Docker (login feliz, 2FA TOTP/email, 401 y 429).

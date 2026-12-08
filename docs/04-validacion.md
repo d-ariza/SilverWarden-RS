@@ -381,3 +381,100 @@ M6 aprobado. 5 historias implementadas y verificadas, 467 tests pasando (0 falla
 - **DT-24:** `manual_polkit.rs` y `manual_logind.rs` requieren D-Bus real (marcados con `#[ignore]` en CI).
 
 **Estado: ✅ M6 APROBADO.**
+
+---
+
+## Validación Fase 4 — Gates de calidad y cobertura de producción (2026-12-01)
+
+### Resumen de mejoras (Tarea 2)
+
+- **Cobertura global de producción (`python3 ./scripts/coverage-production.py`):** subió de **86.97%** a **91.37%** (**+4.40 pp**, umbral `90.00%`, `Entradas ignoradas por ruta no válida: 0`).
+- **ADR-0009 (`docs/adr/adr-0009-trait-object-prompt-fn.md`):** refactor de `P: FnMut(&str) -> Result<String, CliError>` a `&mut (dyn FnMut(&str) -> Result<String, CliError> + Send)` en `sw-cli` (`config`, `login`, `sync`, `unlock`, `pin`, `setup_config_flow` y `handle_command`), eliminando la distorsión por monomorfización en `llvm-cov` (`86.97%` → `88.86%`; `sw-cli` producción pura: **88.56%**, `875/988` líneas).
+- **60 tests de comportamiento útil añadidos (C.1–C.4):**
+  - **C.1 (`crates/sw-client/src/lib.rs`):** 14 tests (`63.25%` → **97.41%** archivo / **98.39%** producción).
+  - **C.2 (`crates/sw-bitwarden-api/src/tests.rs`):** 18 tests (`auth.rs`: `79.27%` → **90.16%** aislado / **98.45%** en corrida workspace; crate **90.77%**).
+  - **C.3 (`crates/sw-agent/src/tests.rs`):** 16 tests (`lib.rs`: `83.42%` → **91.36%** aislado / **91.71%** en corrida workspace).
+  - **C.4 (`crates/sw-vault-agent/src/tests.rs`):** 12 tests (`agent.rs`: `83.16%` → **90.41%**).
+- **Auditoría de dependencias:** actualización de `curve25519-dalek` (`5.0.0` → `5.1.0`) resolviendo `RUSTSEC-2026-0620`.
+
+### Matriz de controles locales (equivalentes a `.github/workflows/ci.yml`)
+
+| Control | Comando | Resultado real | Estado |
+| --- | --- | --- | --- |
+| Formato (`rustfmt`) | `cargo fmt --all -- --check` | `exit 0` (0 diffs) | ✅ Superado (local) |
+| Clippy workspace | `cargo clippy --workspace --all-targets -- -D warnings` | `exit 0` (0 warnings, sin warnings de exclusión) | ✅ Superado (local) |
+| Tests workspace | `cargo test --workspace` | `exit 0` (**573 passed; 0 failed; 5 ignored**) | ✅ Superado (local) |
+| Cobertura de producción | `python3 ./scripts/coverage-production.py` | `exit 0` (**91.37%**, umbral `90.00%`, 0 rutas ignoradas) | ✅ Superado (local) |
+| Tamaño de archivos | `./scripts/check-file-size.sh` | `exit 0` (`73` archivos, `0` violaciones, `5` avisos ≤ 777 líneas) | ✅ Superado (local) |
+| Tipos generados TS | `./scripts/check-generated-types.sh` | `exit 0` (`7` archivos TS actualizados, sin `any`) | ✅ Superado (local) |
+| Auditoría de dependencias | `cargo audit` | `exit 0` (`0` vulnerabilidades) | ✅ Superado (local) |
+| GUI (`sw-gui`) | `pnpm --dir crates/sw-gui install --frozen-lockfile && check && test && build` + `cargo check --manifest-path crates/sw-gui/src-tauri/Cargo.toml --locked` | `exit 0` (`svelte-check`: 0 errors / 0 warnings; Vitest: `6 passed`; Vite build OK; Tauri check OK) | ✅ Superado (local) |
+
+> Nota: todos los controles anteriores se verificaron localmente; la validación en PR remoto de GitHub Actions (`4.2.7`) queda pendiente del push del usuario.
+
+---
+
+## Validación Fase 5 — Documentación, ADRs y README (2026-12-04)
+
+### ADRs
+
+- **9 ADRs presentes** en `docs/adr/`: `adr-0001`…`adr-0009`.
+- **ADR-0006** (`adr-0006-frontend-gateway-and-fsm.md`) documenta el gateway tipado, `ts-rs` y la FSM de la GUI.
+- **5.1.9:** todos los ADRs incluyen contexto, decisión, alternativas, consecuencias y fecha de revisión (los ADR-0007/0008 usan la variante numerada equivalente).
+
+### README y Docker
+
+| Control | Comando | Resultado real | Estado |
+| --- | --- | --- | --- |
+| Prerrequisitos | `rustc --version`, `node --version`, `pnpm --version` | `1.100.1`, `v22.22.3`, `12.25.1` documentados | ✅ |
+| Sin rutas absolutas | `grep -n "/home/" README.md` | Sin coincidencias | ✅ |
+| Sin secretos | `grep -ni "password\|token\|secret" README.md` | Sin coincidencias | ✅ |
+| Árbol de crates | `grep -n "sw-client" README.md`; `grep -n "silverwarden.sock" README.md` | `sw-client` y `~/.silverwarden.sock` presentes | ✅ |
+| Docker Compose | `docker compose config` | `exit 0` | ✅ |
+| Servicios | `docker compose up -d` + `docker compose ps` | `vaultwarden` y `caddy` en `healthy` | ✅ |
+| TLS local | `curl -ksS https://localhost/alive` | `HTTP 200` | ✅ |
+| Limpieza | `docker compose down` | `exit 0` | ✅ |
+
+> `5.2.6` (README reproducible en máquina limpia) se verificó ejecutando los comandos documentados en este checkout; no se dispone de una VM limpia en esta sesión.
+
+
+---
+
+## Validación de SW-065 — Login gráfico + 2FA (2026-12-04)
+
+### Resumen ejecutivo
+
+El login HTTP contra Bitwarden/Vaultwarden se movió al agente y se expuso por IPC tipado. La GUI ya puede iniciar sesión con contraseña maestra o API key, completar 2FA TOTP/email y persistir la sesión cifrada con el PIN. La contraseña maestra no abandona el proceso del agente más allá del formulario y nunca aparece en `Debug` ni en logs.
+
+### Matriz de controles
+
+| Control | Comando | Resultado | Estado |
+| --- | --- | --- | --- |
+| Formato | `cargo fmt --all -- --check` | 0 diffs | ✅ |
+| Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings | ✅ |
+| Tests workspace | `cargo test --workspace` | 591 passed; 0 failed; 5 ignored | ✅ |
+| Tamaño de archivos | `./scripts/check-file-size.sh` | 0 violaciones | ✅ |
+| Tipos generados | `./scripts/check-generated-types.sh` | 9 archivos, sin `any` | ✅ |
+| GUI check | `npm run check` | 0 errores / 0 warnings | ✅ |
+| GUI tests | `npm run test` | 9 passed | ✅ |
+| GUI build | `npm run build` | OK | ✅ |
+| Tauri check | `cargo check --locked` | OK | ✅ |
+
+### Criterios de aceptación
+
+1. Login con email + contraseña + servidor desde `/setup`: ✅
+2. 2FA TOTP y email desde la GUI, incluido reenvío de código: ✅
+3. Login con API key (`client_id` + `client_secret`): ✅
+4. Tras `logged_in`, `AgentStatus` reporta `logged_in: true`/`locked: false` y la GUI navega a `/vault`: ✅
+5. Sesión cifrada con PIN y desbloqueo tras reinicio del agente: ✅ (`test_handle_login_then_restart_unlock_with_pin`)
+6. Mensajes accionables para 401, 429 y 2FA: ✅
+7. Gates de calidad en verde: ✅
+8. Sin secretos en `Debug`, logs ni `LoginResult`: ✅ (`test_login_request_debug_redacts_secrets`)
+
+### Riesgos residuales
+
+- **Playwright E2E:** se completa en SW-069 con Vaultwarden en Docker; no forma parte del alcance de SW-065.
+- **Sesión creada por CLI sin PIN:** la GUI exige PIN; tras reiniciar se trata como `needs_setup` (limitación conocida).
+- **Token 2FA caducado:** la GUI vuelve al paso de credenciales con mensaje claro.
+
+**Estado: ✅ SW-065 COMPLETADO (local).**
