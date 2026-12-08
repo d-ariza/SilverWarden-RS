@@ -1,0 +1,77 @@
+name: Package (Linux, on demand)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundles:
+        description: "Bundles de Tauri a generar (ej. deb, rpm, appimage)"
+        required: true
+        default: "deb"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package-linux:
+    name: Linux artifacts (CLI + GUI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            crates/sw-gui/src-tauri -> target
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: crates/sw-gui/pnpm-lock.yaml
+
+      - name: Install GUI dependencies
+        run: pnpm --dir crates/sw-gui install --frozen-lockfile
+
+      - name: Build CLI (release)
+        run: cargo build --release -p sw-cli
+
+      - name: Build GUI bundles
+        run: pnpm --dir crates/sw-gui tauri build --bundles "${{ inputs.bundles }}"
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist/cli dist/gui
+          cp target/release/silverwarden dist/cli/
+          if [ -d crates/sw-gui/src-tauri/target/release/bundle ]; then
+            cp -r crates/sw-gui/src-tauri/target/release/bundle/* dist/gui/
+          fi
+          ls -R dist
+
+      - name: Upload CLI
+        uses: actions/upload-artifact@v4
+        with:
+          name: silverwarden-cli-linux
+          path: dist/cli
+          if-no-files-found: error
+
+      - name: Upload GUI bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: sw-gui-linux-bundles
+          path: dist/gui
+          if-no-files-found: warn
