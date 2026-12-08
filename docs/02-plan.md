@@ -1,11 +1,29 @@
 # 02 — Plan (Fase 2 — Planificación y arquitectura)
 
 **Proyecto:** silverWarden-rs — Reescritura de Goldwarden en Rust + Tauri
-**Fecha:** 2026-10-24
-**Estado:** 🟡 Propuesto — actualizado con estado real y arquitectura GUI
+**Fecha:** 2026-10-24 · **Última actualización:** 2026-12-08
+**Estado:** 🟢 M1–M6 cerrados; M7 ~90 % (solo SW-066 bloquea el MVP); plan de cierre integrado en §10
 **Rol de la IA:** Project Manager / Arquitecto
 **Basado en:** `docs/01-analisis.md` + inspección directa del código fuente de goldwarden (github.com/quexten/goldwarden).
 **Licencia:** GPL-3.0
+
+---
+
+## Mapa de documentos (fuente única)
+
+| Documento | Rol | Cuándo se usa |
+| --- | --- | --- |
+| `docs/02-plan.md` | **Plan maestro**: arquitectura, alcance, milestones, plan de cierre integrado (§10) | Punto de entrada para entender el proyecto |
+| `docs/backlog.md` | **Detalle humano de HUs** y reglas de cierre | Al planear o revisar una HU |
+| `docs/backlog.yaml` | **Cola ejecutable en formato IA**: orden, dependencias, archivos, pasos, verificación y DoD | Lo consume el agente develop para implementar |
+| `docs/hu/SW-*.md` | Spec de implementación cuando una HU lo requiere | Antes de tocar código de esa HU |
+| `docs/03-ejecucion.md` | Evidencia real de ejecución (comandos + salida) | Al cerrar una HU |
+| `docs/04-validacion.md` | Validación por milestone y gates | Al cerrar un milestone |
+| `docs/deuda-tecnica.md` | Fichas de deuda y su disposición | Al revisar riesgos |
+| `docs/adr/` | Decisiones arquitectónicas | Antes de cambiar un contrato |
+| `docs/05-plan-cierre.md` | **Anexo histórico** del plan de cierre (detalle de las 100 tareas) | Solo para trazabilidad; el estado vivo está en §10 |
+
+> Regla de centralización: si un dato contradice a otro documento, manda este plan para alcance/estado y `docs/backlog.yaml` para la cola de ejecución. Los documentos de anexo no se actualizan salvo para corregir una errata.
 
 ---
 
@@ -200,7 +218,7 @@ Nota sobre sockets:
 - **M4:** login + sync completos contra `vault.disroot.org` con cuenta de prueba; caché en disco con paridad de formato; CRUD de ciphers funcional; websocket recibiendo notificaciones; 2FA TOTP/email.
 - **M5:** Servidor SSH Agent en `~/.silverwarden-ssh-agent.sock` (0600) con `russh`; `ssh-add -L` lista claves descifradas bajo demanda con fingerprints y comentarios idénticos a Go; `ssh -T git@github.com` y `git commit -S` firman con aprobación pinentry y sesiones (TTL 60 min); soporte completo de `ssh-add` (add/remove ciphers en servidor); acciones IPC para GUI (`ImportSSHKey`, `NewSSHKey`, `DeleteSSHKey`, `ListSSHKeys`); suite completa de interop con OpenSSH real.
 - **M6:** ✅ sesión con TTL, biometría polkit, lock por inactividad/suspensión y `systemd --user` verificados.
-- **M7 (GUI):** 🟡 en curso. Hecho: scaffold + status, desbloqueo con PIN, quickaccess, settings y login gráfico + 2FA (SW-065). Pendiente para cerrar: aprobación SSH gráfica (SW-066) y E2E (SW-069). Parcial: SSH Keys (SW-064/SW-068). Agente obligatorio.
+- **M7 (GUI):** 🟡 en curso. Hecho: scaffold + status, desbloqueo con PIN, quickaccess, settings y login gráfico + 2FA (SW-065). Para cerrar: aprobación SSH gráfica (SW-066, único bloqueo del MVP), biometría (SW-067), SSH MD5 + renombrar (SW-068) y E2E (SW-069). Parcial: SSH Keys (SW-064, cubierta por SW-066/SW-068). Agente obligatorio.
 - **M8–M10 (post-MVP):** criterios en `docs/backlog.md` por HU.
 
 ---
@@ -285,3 +303,81 @@ Completar e integrar las capacidades de seguridad de sesión en el agente daemon
   - Archivo `silverwarden.service` generado y validado con `systemd-analyze verify`.
   - Comando CLI `silverwarden setup-systemd` (o equivalente) para habilitar el servicio.
   - Documentación de instalación y verificación en Linux.
+---
+
+## 10. Plan de cierre arquitectónico v3.1 — integrado
+
+> Este apartado sustituye a `docs/05-plan-cierre.md` como **vista canónica y estado vivo**. El documento original queda como anexo histórico con el detalle de las 100 tareas y su evidencia.
+
+### 10.1. Alcance
+
+Cerrar la deuda **arquitectónica y de gates**, no la deuda funcional (esa vive en `docs/backlog.md` y `docs/deuda-tecnica.md`). Principios:
+
+1. Archivos de producción > 800 líneas se dividen (aviso a partir de 500).
+2. `AgentState` ≤ 6 campos por struct (`SecurityContext`, `SessionContext`, `DaemonServices`).
+3. Un solo `VaultAgentServer` por proceso.
+4. Contrato IPC tipado: nada de `serde_json::Value` en la frontera.
+5. Frontend tipado: DTO Rust → comando Tauri → `ts-rs` → gateway.
+6. Determinismo: `Clock` inyectable; sin `sleep` como sincronización.
+7. Los gates viven en CI, no solo en local.
+8. Cada decisión relevante deja ADR.
+
+### 10.2. Estado por fase
+
+| Fase | Contenido | Estado | Evidencia |
+| --- | --- | --- | --- |
+| 1 | `Clock`, `AgentState`, composición única, rutas | ✅ Cerrada | `docs/05-plan-cierre.md` §3; ADR-0004/0005/0008 |
+| 2 | Modularización de monolitos y tests de caracterización | ✅ Cerrada | `docs/05-plan-cierre.md` §4 |
+| 3 | Contrato IPC tipado, `ts-rs`, gateway y FSM | ✅ Cerrada | ADR-0001/0002/0006; `docs/03-ejecucion.md` |
+| 4 | Scripts, CI, `cargo audit`, tamaño y tipos | 🟡 **Solo 4.2.7** | §10.3 |
+| 5 | ADRs, README, Docker y documentación | ✅ Cerrada | ADR-0001…0009; `docs/04-validacion.md` §Fase 5 |
+| 9 | Disposición de deuda técnica | ✅ Cerrada | `docs/deuda-tecnica.md` |
+
+### 10.3. Tarea abierta: 4.2.7 — Verificación de CI
+
+- **Estado:** Pendiente (bloqueada por push/PR real; no se puede cerrar en local).
+- **Objetivo:** demostrar que los gates fallan cuando deben y que los 5 jobs son obligatorios para mergear.
+- **Pasos:**
+  1. Abrir un PR de prueba contra `develop` con un archivo de producción de 801 líneas; comprobar que `size` falla.
+  2. Abrir un PR con un tipo TS desactualizado; comprobar que `gui` falla.
+  3. Abrir un PR con una vulnerabilidad no ignorada; comprobar que `audit` falla.
+  4. Cerrar los PRs de prueba sin mergear.
+  5. En GitHub, configurar branch protection en `main` y `develop` exigiendo `backend`, `coverage`, `audit`, `size` y `gui`.
+- **Verificación:** los 3 PRs de prueba fallan en el job correcto y un PR limpio pasa los 5 jobs; capturas/enlaces en `docs/04-validacion.md`.
+- **DoD:** los 5 jobs son obligatorios para mergear en `main` y `develop`.
+- **Bloqueo conocido:** requiere credenciales y push del usuario; no se puede ejecutar desde el entorno local.
+
+### 10.4. Definition of Done global
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+./scripts/check-file-size.sh
+python3 ./scripts/coverage-production.py
+cargo audit
+pnpm --dir crates/sw-gui install --frozen-lockfile
+pnpm --dir crates/sw-gui check
+pnpm --dir crates/sw-gui test
+pnpm --dir crates/sw-gui build
+cargo check --manifest-path crates/sw-gui/src-tauri/Cargo.toml --locked
+git diff --exit-code crates/sw-gui/src/lib/types/generated/
+git status --porcelain
+```
+
+Además, por tarea: criterio cumplido, tests unitarios y de borde, test de contrato si cruza frontera, `clippy`/`fmt` limpios, cobertura sin bajar, documentación/ADR actualizado, sin `TODO` sin issue y evidencia real en `docs/03-ejecucion.md`.
+
+### 10.5. Deuda técnica
+
+La disposición de las 12 fichas abiertas y 24 cerradas está en `docs/deuda-tecnica.md`. Resumen:
+
+- **Cerradas por este plan:** DT-5, DT-7, DT-12, DT-13, DT-19, DT-20, DT-33, DT-34, DT-35, DT-38, DT-40, DT-41, DT-42.
+- **Mitigada, se mantiene:** DT-16.
+- **Diferidas fuera de alcance/post-MVP:** DT-2, DT-14, DT-15, DT-21, DT-22, DT-24, DT-25, DT-26, DT-36, DT-37, DT-39.
+
+### 10.6. Orden de cierre
+
+1. Cerrar **4.2.7** con PRs de prueba y branch protection.
+2. Terminar M7 en el orden de `docs/backlog.yaml`: **SW-066** (aprobación SSH gráfica, único bloqueo) → **SW-067** (biometría) → **SW-068** (MD5 + rename) → **SW-069** (E2E).
+3. Pasar a `docs/backlog.yaml` en el orden definido (M8 → M9 → M10).
+4. No se considera cerrado el plan hasta que §10.4 esté en verde en CI y §10.3 esté completo.

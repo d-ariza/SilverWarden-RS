@@ -1,10 +1,12 @@
 # Plan de Cierre Arquitectónico y Buenas Prácticas
 
+> **Anexo histórico (2026-12-08).** La vista canónica, el estado vivo y la única tarea abierta (`4.2.7`) están en `docs/02-plan.md` §10. Este documento se conserva por trazabilidad del detalle de las 100 tareas y su evidencia; no se actualiza salvo errata.
+
 **Versión:** 3.1  
 **Fecha:** 2026-11-07  
 **Ámbito:** SilverWarden-Rs (workspace Rust + Tauri/Svelte)  
 **Referencia externa:** `../continuidad/04-buenas-practicas.md` (v1.1), fuera de este repo. Si se quiere una referencia interna, copiarla a `docs/04-buenas-practicas.md`.  
-**Estado:** Activo / En ejecución  
+**Estado:** 🟡 Cerrado salvo `4.2.7` (ver `docs/02-plan.md` §10.3)  
 **Alcance:** deuda arquitectónica y gates de calidad. No cierra deuda funcional (ver §9).
 
 **Cambios v3.1 respecto a v3.0:**

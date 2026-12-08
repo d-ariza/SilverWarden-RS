@@ -1,10 +1,11 @@
 # Backlog — silverWarden-rs (MVP)
 
-**Fecha:** 2026-12-04 · **Estado general:** 🟢 M1–M6 cerradas; M7 ~80 % (login gráfico y aprobación SSH bloquean el MVP); M8–M10 planificadas.
+**Fecha:** 2026-12-08 · **Estado general:** 🟢 M1–M6 cerradas; M7 ~90 % (solo SW-066 bloquea el MVP); M8–M10 planificadas.
 **Convenciones:** ID `SW-NNN` · Estados: `Pendiente` / `En curso` / `En revisión` / `Hecho` / `Bloqueado`
 **Prioridad:** P0 (MVP) > P1 (post-MVP inmediato) > P2 (post-MVP lejano)
 **Camino crítico MVP:** M1 → M2 → M3 → M4 → M5 (cripto → migración → agente → vault/API → SSH agent)
 **Interfaz del MVP:** CLI (`silverwarden`) + GUI Tauri (M7, adelantada a MVP).
+**Cola ejecutable para IA:** `docs/backlog.yaml` (fuente de verdad para el agente develop).
 **Licencia:** GPL-3.0
 
 ## Reglas de cierre (aplican a todas las historias)
@@ -17,6 +18,59 @@ Una historia pasa a `Hecho` solo cuando:
 4. El usuario revisa y acepta el incremento.
 5. No se reporta como exitoso nada que no se haya ejecutado. `No ejecutado` ≠ `Aprobado`.
 6. **A partir de M6, ninguna historia se cierra sin tests unitarios y tests de casos borde (edge cases) documentados.**
+
+## Formato canónico de tarea (modo IA)
+
+Toda HU pendiente debe poder ejecutarse sin preguntas. Plantilla:
+
+```markdown
+### [SW-NNN] Título corto
+
+**Estado:** Pendiente | En curso | En revisión | Hecho (YYYY-MM-DD)
+**Prioridad:** P0 | P1 | P2
+**Depende de:** SW-NNN, SW-NNN | —
+**Objetivo:** resultado verificable en una frase.
+**Contexto:** qué existe hoy y qué falta (rutas concretas).
+**Archivos:** rutas que se tocan (crear/modificar).
+**Pasos:** 1. … 2. … 3. …
+**Verificación:** comando → resultado esperado.
+**DoD:** criterios de aceptación verificables.
+**Evidencia:** enlace/sección de `docs/03-ejecucion.md` al cerrar.
+```
+
+Reglas de ejecución para el agente develop:
+
+1. Tomar la primera HU de `docs/backlog.yaml` cuyo estado sea `Pendiente` y cuyas dependencias estén `Hecho`.
+2. Crear rama `feature/SW-NNN-slug` desde `develop`.
+3. Implementar **solo** esa HU; no mezclar deuda ajena.
+4. Ejecutar la verificación de la ficha y los gates globales.
+5. Registrar evidencia en `docs/03-ejecucion.md`, actualizar `docs/backlog.md` y `docs/backlog.yaml` (estado + fecha).
+6. Abrir PR contra `develop`; no mergear sin los 5 jobs de CI en verde.
+
+## Cola ejecutable (modo IA)
+
+> Detalle completo, dependencias y criterios en `docs/backlog.yaml`. Esta tabla es el índice humano. **La ficha YAML es la versión canónica ejecutable**: si el texto de una HU difiere, manda el YAML.
+>
+> Gate transversal **PLAN-4.2.7** (verificación de CI + branch protection) está `Bloqueado` hasta que el usuario pueda hacer push/PR; no bloquea la implementación local de las HUs.
+
+| # | HU | Prioridad | Depende de | Superficie principal | Verificación |
+| --- | --- | --- | --- | --- | --- |
+| 1 | SW-066 Aprobación SSH gráfica | P1 (MVP) | SW-045 (cierra remanente de SW-064) | `sw-vault-agent/approval.rs`, `sw-ssh-agent`, `sw-gui` | modal real + timeout/denegación + fallback pinentry |
+| 2 | SW-067 Biometría en GUI | P2 | SW-061 | `sw-ipc`, `sw-agent`, `sw-gui/routes/login` | `has_biometrics` + fallback PIN |
+| 3 | SW-068 SSH MD5 + rename | P2 | — (cierra remanente de SW-064) | `sw-ipc/dto.rs`, `sw-agent/handlers/ssh.rs`, `sw-gui/routes/ssh` | MD5 = `ssh-keygen -l -E md5` |
+| 4 | SW-069 E2E de M7 | P1 | SW-065…SW-068 | `sw-gui/e2e`, CI `gui` | Playwright verde |
+| 5 | PLAN-ART-01 Artefactos Linux on-demand | P2 | — | `.github/workflows/package.yml` | run manual → artifacts CLI + `.deb` |
+| 6 | SW-070 TOTP real | P1 | SW-062 | `sw-vault`, `sw-agent`, `sw-gui/routes/vault` | vectores RFC 6238; secreto no serializado |
+| 7 | SW-071 Autotipo X11 | P2 | SW-062 | `sw-autotype`, `sw-cli`, `sw-ipc` | Xvfb + fallback portapapeles |
+| 8 | SW-072 Autotipo Wayland | P2 | SW-071 | `sw-autotype` (`ashpd`) | GNOME/KDE + permiso denegado |
+| 9 | SW-080 Bridge native-messaging | P2 | SW-067 | `sw-browserbiometrics`, `sw-agent` | framing + allowlist + sin secretos |
+| 10 | SW-081 Instalación de navegadores | P2 | SW-080 | `sw-cli`, `sw-browserbiometrics` | `install/uninstall/status` con `TempDir` |
+| 11 | SW-082 E2E extensión Chrome | P2 | SW-080, SW-081 | `sw-gui/e2e` o procedimiento manual | flujo login → biometría → aprobación |
+| 12 | SW-090 macOS | P2 | SW-067 | `sw-systemauth`, `sw-crypto`, `sw-gui/src-tauri`, CI | `cargo test`/`clippy` en macOS; `.dmg` |
+| 13 | SW-091 Windows | P2 | SW-080 | `sw-ipc`, `sw-client`, `sw-agent`, CI | named pipes + tests Windows |
+| 14 | SW-095 Release | P2 | SW-090, SW-091 | `.github/workflows/release.yml` | tag → artefactos + checksums |
+| 15 | SW-092 crates.io | P2 | SW-095 | `Cargo.toml` por crate | `cargo publish --dry-run` |
+| 16 | SW-093 Flatpak | P2 | SW-095 | manifiesto Flatpak, `desktop`, AppStream | `flatpak-builder` + arranque |
 
 ---
 
@@ -1375,7 +1429,7 @@ Estos milestones **no** forman parte del cierre del MVP. Se listan para no perde
 - Checksums y notas presentes.
 - El binario descargado arranca en una máquina limpia.
 
-**Depende de:** SW-090, SW-091, SW-092, SW-093 · **Estado:** Pendiente · **Prioridad:** P2
+**Depende de:** SW-090, SW-091 · **Estado:** Pendiente · **Prioridad:** P2
 
 ---
 
@@ -1401,31 +1455,28 @@ Estos milestones **no** forman parte del cierre del MVP. Se listan para no perde
 
 ## Orden de ejecución para el developer
 
+> Orden canónico y dependencias: `docs/backlog.yaml`. Resumen por sprint:
+
 Sprint 1 — cerrar el MVP (M7):
 
 1. ~~**SW-065** Login gráfico + 2FA~~ — ✅ Hecho (2026-12-04).
-2. **SW-066** Aprobación SSH gráfica — *bloquea el MVP*.
-3. **SW-069** E2E de M7 (al cerrar 066).
+2. **SW-066** Aprobación SSH gráfica — *único bloqueo del MVP*.
+3. **SW-067** Biometría en GUI · **SW-068** SSH MD5 + renombrar (necesarias para el E2E).
+4. **SW-069** E2E de M7 (al cerrar 066/067/068).
 
 Sprint 2 — deuda de M7 y seguridad:
 
-4. **SW-070** TOTP real (quita el secreto de la GUI) — *prioridad de seguridad*.
-5. **SW-068** SSH MD5 + renombrar.
-6. **SW-067** Biometría en GUI.
+5. **SW-070** TOTP real (quita el secreto de la GUI) — *prioridad de seguridad*.
+6. **SW-071** Autotipo X11 → **SW-072** Wayland/libportal.
 
-Sprint 3 — M8:
+Sprint 3 — M9 (alto riesgo, contrato de Bitwarden no documentado):
 
-7. **SW-071** Autotipo X11 → **SW-072** Wayland/libportal.
+7. **SW-080** Bridge native-messaging → **SW-081** instalación → **SW-082** E2E.
 
-Sprint 4 — M9 (alto riesgo, contrato de Bitwarden no documentado):
+Sprint 4 — M10 (valor primero, plataformas después):
 
-8. **SW-080** Bridge native-messaging → **SW-081** instalación → **SW-082** E2E.
-
-Sprint 5 — M10 (valor primero, plataformas después):
-
-9. **SW-095** `release.yml` → **SW-093** Flatpak → **SW-092** crates.io.
-10. **SW-090** macOS.
-11. **SW-091** Windows (el más caro: abstracción de transporte IPC).
+8. **SW-090** macOS · **SW-091** Windows (el más caro: abstracción de transporte IPC).
+9. **SW-095** `release.yml` → **SW-092** crates.io · **SW-093** Flatpak.
 
 > Regla para el developer: cada HU se entrega en una rama `feature/SW-NNN-*` contra `develop`, con tests, `clippy`/`fmt` limpios y evidencia en `docs/03-ejecucion.md`. No se marca `Hecho` sin criterios verificados (ver “Reglas de cierre”).
 
@@ -1440,4 +1491,5 @@ Sprint 5 — M10 (valor primero, plataformas después):
 - **Post-MVP (M8–M10):** 14 HUs — M8: 3, M9: 3, M10: 8.
   - Hechas: `SW-094`, `SW-096`, `SW-097`.
   - Pendientes: `SW-070`…`SW-072`, `SW-080`…`SW-082`, `SW-090`…`SW-093`, `SW-095`.
+- **Resumen de estados:** 44 cerradas (36 `Hecho` + 7 `Completado` + `SW-065`), 1 parcial (`SW-064`), 15 pendientes.
 - **Definición de avance:** una historia pasa a `Hecho` solo con evidencia de sus criterios + controles obligatorios del plan.

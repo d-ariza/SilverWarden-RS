@@ -2090,3 +2090,26 @@ Ver `docs/smoke-test-m1-m6.md` para el procedimiento completo y la tabla de ejec
 - GUI: `agent.login` invoca el comando `login` con `{ request }`.
 
 > Pendiente para SW-069: Playwright E2E con Vaultwarden en Docker (login feliz, 2FA TOTP/email, 401 y 429).
+
+## 9. Centralización documental (2026-12-08)
+
+**Objetivo:** dejar una sola fuente de verdad y una cola ejecutable que el agente develop pueda consumir sin interpretar documentos históricos.
+
+### Cambios
+
+- `docs/02-plan.md`: se añade el mapa de documentos (§0) y el plan de cierre v3.1 integrado (§10), con el estado por fase, la única tarea abierta (`4.2.7`) y el DoD global.
+- `docs/05-plan-cierre.md`: pasa a **anexo histórico**; conserva el detalle y la evidencia de las 100 tareas.
+- `docs/plan-m7.md`: marcado como **obsoleto**; su contenido vive en el plan (§5/§7) y en el backlog (M7).
+- `docs/backlog.md`: se añade el formato canónico de tarea, las reglas de ejecución para IA y la **cola ejecutable** (tabla índice); se reordenan los sprints.
+- `docs/backlog.yaml`: nueva cola canónica con 17 tareas (15 HUs de M7–M10 + `PLAN-4.2.7` y `PLAN-ART-01`), cada una con objetivo, contexto, archivos, pasos, verificación y DoD. Incluye `hitos_hechos` (SW-045/061/062/065) para resolver `depende_de` sin ambigüedad.
+- `README.md`: árbol de `docs/` y tabla de documentación actualizados.
+
+### Verificación
+
+| Control | Comando | Resultado real |
+|---|---|---|
+| Sintaxis YAML | `python3 -c "import yaml; yaml.safe_load(open('docs/backlog.yaml'))"` | OK, 17 tareas y 0 dependencias sin resolver |
+| IDs YAML | `grep -c "  - id:" docs/backlog.yaml` | 17 |
+| Documentos enlazados | `ls docs/backlog.yaml docs/hu` | existen |
+
+> La cola ejecutable no cambia el estado de ninguna HU: SW-065 ya figura `Hecho`; la primera tarea `Pendiente` es **SW-066**.

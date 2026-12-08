@@ -14,10 +14,13 @@ silverWarden-Rs/
 ├── docker-compose.yml          # Vaultwarden + Caddy con TLS local para desarrollo
 ├── docs/                       # Análisis, plan, ejecución, validación, ADRs y deuda técnica
 │   ├── 01-analisis.md
-│   ├── 02-plan.md
-│   ├── 03-ejecucion.md
+│   ├── 02-plan.md              # Plan maestro (incluye el plan de cierre en §10)
+│   ├── 03-ejecucion.md         # Evidencia real de ejecución
 │   ├── 04-validacion.md
-│   ├── 05-plan-cierre.md
+│   ├── 05-plan-cierre.md       # Anexo histórico del plan de cierre
+│   ├── backlog.md              # Detalle humano de las HUs
+│   ├── backlog.yaml            # Cola ejecutable en formato IA
+│   ├── hu/                     # Spec de implementación por HU
 │   ├── adr/
 │   └── deuda-tecnica.md
 └── crates/
@@ -164,6 +167,19 @@ cargo check --manifest-path crates/sw-gui/src-tauri/Cargo.toml --locked
 ```
 
 La cobertura de producción se mide solo sobre código de `crates/` (excluyendo tests y `fuzz/`) y exige un mínimo del **90 %**.
+
+## 📚 Documentación
+
+| Documento | Para qué |
+|---|---|
+| [`docs/02-plan.md`](docs/02-plan.md) | Plan maestro: alcance, arquitectura, milestones y plan de cierre (§10) |
+| [`docs/backlog.md`](docs/backlog.md) | Detalle humano de las HUs y reglas de cierre |
+| [`docs/backlog.yaml`](docs/backlog.yaml) | Cola ejecutable en formato IA (orden, archivos, pasos, verificación, DoD) |
+| [`docs/hu/`](docs/hu/) | Spec de implementación por HU |
+| [`docs/03-ejecucion.md`](docs/03-ejecucion.md) | Evidencia real: comandos ejecutados y su salida |
+| [`docs/04-validacion.md`](docs/04-validacion.md) | Validación por milestone y gates |
+| [`docs/adr/`](docs/adr/) | Decisiones arquitectónicas |
+| [`docs/deuda-tecnica.md`](docs/deuda-tecnica.md) | Fichas de deuda y su disposición |
 
 ## 📄 Licencia
 

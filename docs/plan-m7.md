@@ -1,5 +1,7 @@
 # M7 — GUI Tauri (Svelte 5 + TS)
 
+> **Obsoleto (2026-12-08).** Este borrador se integró en `docs/02-plan.md` (§5 y §7) y en `docs/backlog.md` (M7, SW-060…SW-069). Se conserva solo como referencia histórica de la primera propuesta de diseño.
+
 **Objetivo:** Construir una interfaz gráfica ligera, rápida y multiplataforma como cliente IPC del agente, con soporte para 3 estilos visuales y preparada para extensiones.
 
 ## Fases de Implementación

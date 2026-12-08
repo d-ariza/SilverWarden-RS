@@ -1,0 +1,528 @@
+# Cola de ejecución para el agente develop.
+# Fuente humana: docs/backlog.md. Al cerrar una HU, actualizar estado y fecha aquí y en el backlog.
+version: 1
+updated: "2026-12-08"
+source: docs/backlog.md
+base_branch: develop
+branch_pattern: "feature/SW-{id}-{slug}"
+
+estados:
+  - Pendiente
+  - En curso
+  - En revision
+  - Hecho
+  - Bloqueado
+
+reglas:
+  - Tomar la primera tarea Pendiente cuyas dependencias estén Hecho.
+  - Una dependencia en estado Parcial se considera satisfecha solo si el remanente está cubierto por la propia tarea (documentarlo en contexto).
+  - Las tareas en estado Bloqueado se saltan; su desbloqueo es responsabilidad del usuario.
+  - Una HU por rama y PR; no mezclar deuda ajena.
+  - No usar $HOME real en tests; usar TempDir y configuración inyectada.
+  - No marcar Hecho sin salida real registrada en docs/03-ejecucion.md.
+  - No mergear sin los 5 jobs de CI en verde (backend, coverage, audit, size, gui).
+
+# Hitos ya cerrados que aparecen en depende_de pero no se ejecutan.
+hitos_hechos:
+  - id: SW-045
+    titulo: ImportSSHKey y NewSSHKey (acciones IPC para GUI)
+    estado: Hecho
+  - id: SW-061
+    titulo: Desbloqueo con PIN en la GUI
+    estado: Hecho
+  - id: SW-062
+    titulo: Vista Quickaccess y búsqueda de logins
+    estado: Hecho
+  - id: SW-065
+    titulo: Login gráfico contra Bitwarden/Vaultwarden + 2FA
+    estado: Hecho
+
+global_dod:
+  - "cargo fmt --all -- --check"
+  - "cargo clippy --workspace --all-targets -- -D warnings"
+  - "cargo test --workspace"
+  - "./scripts/check-file-size.sh"
+  - "python3 ./scripts/coverage-production.py"
+  - "cargo audit"
+  - "pnpm --dir crates/sw-gui check"
+  - "pnpm --dir crates/sw-gui test"
+  - "pnpm --dir crates/sw-gui build"
+  - "cargo check --manifest-path crates/sw-gui/src-tauri/Cargo.toml --locked"
+  - "./scripts/check-generated-types.sh"
+
+tasks:
+  - id: PLAN-4.2.7
+    titulo: Verificación de CI y branch protection
+    milestone: Plan de cierre
+    prioridad: P1
+    estado: Bloqueado
+    depende_de: []
+    bloqueado_por: "Requiere push/PR reales y credenciales de GitHub del usuario."
+    objetivo: "Demostrar que los 5 jobs de CI fallan cuando deben y son obligatorios para mergear en main y develop."
+    contexto: |
+      El workflow existe en .github/workflows/ci.yml con los jobs backend, coverage, audit, size y gui.
+      El job fuzz solo se ejecuta en push a main (if: github.ref == 'refs/heads/main'), no en PRs.
+      Falta la prueba de que los gates bloquean y la configuración de branch protection.
+    archivos:
+      - .github/workflows/ci.yml
+      - docs/04-validacion.md
+    pasos:
+      - "PR de prueba con un archivo de producción de 801 líneas: el job size debe fallar."
+      - "PR de prueba con un tipo TS desactualizado: el job gui debe fallar."
+      - "PR de prueba con una vulnerabilidad no ignorada: el job audit debe fallar."
+      - "Cerrar los PRs de prueba sin mergear."
+      - "Configurar branch protection en main y develop exigiendo backend, coverage, audit, size y gui."
+    verificacion:
+      - "Los 3 PRs de prueba fallan en el job correcto y un PR limpio pasa los 5 jobs."
+      - "Branch protection activa en main y develop."
+    dod:
+      - "Los 5 jobs son obligatorios para mergear en main y develop."
+      - "Capturas o enlaces registrados en docs/04-validacion.md."
+
+  - id: SW-066
+    titulo: Aprobación SSH gráfica con CallingContext
+    milestone: M7
+    prioridad: P1
+    estado: Pendiente
+    depende_de: [SW-045]
+    objetivo: "Que una firma/añadido/borrado SSH se apruebe o deniegue desde un modal de la GUI mostrando el proceso solicitante, con fallback a pinentry sin GUI."
+    contexto: |
+      crates/sw-vault-agent/src/approval.rs define ApprovalProvider y DefaultApprovalProvider (pinentry).
+      crates/sw-ssh-agent/src/lib.rs llama a get_approval al firmar y al añadir/borrar claves.
+      crates/sw-gui/src/lib/components/ui/Modal.svelte existe pero no está conectado al agente.
+      SW-064 está en estado Parcial: el remanente es exactamente el modal de aprobación que cierra esta HU.
+    archivos:
+      - crates/sw-vault-agent/src/approval.rs
+      - crates/sw-agent/src/state/services.rs
+      - crates/sw-agent/src/handlers/ssh.rs
+      - crates/sw-ssh-agent/src/lib.rs
+      - crates/sw-gui/src-tauri/src/lib.rs
+      - crates/sw-gui/src/lib/api/agent.ts
+      - crates/sw-gui/src/lib/components/ApprovalDialog.svelte
+      - crates/sw-gui/src/routes/+layout.svelte
+    pasos:
+      - "Definir un ApprovalProvider que emita un evento Tauri con título, descripción y CallingContext (usuario, PID, proceso y ancestros)."
+      - "Esperar la respuesta con timeout; timeout o cierre = denegar."
+      - "Registrar el provider en VaultAgentServer/sw-agent cuando la GUI esté disponible; fallback a pinentry si no lo está."
+      - "Crear el modal con Aprobar/Denegar, foco accesible y cierre seguro."
+      - "Tests con MockApprovalProvider: aprobación, denegación, timeout y ausencia de GUI."
+    verificacion:
+      - "cargo test -p sw-vault-agent approval -> verde"
+      - "cargo test -p sw-ssh-agent -> verde (add/sign/remove requieren aprobación)"
+      - "pnpm --dir crates/sw-gui check && pnpm --dir crates/sw-gui test -> verde"
+    dod:
+      - "La firma SSH queda bloqueada hasta aprobar o denegar en la GUI."
+      - "El modal muestra el CallingContext real."
+      - "Sin GUI se mantiene el comportamiento con pinentry."
+      - "Cero claves privadas en el frontend."
+
+  - id: SW-067
+    titulo: Biometría en la GUI
+    milestone: M7
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-061]
+    objetivo: "Desbloquear la bóveda con huella/Polkit desde la GUI cuando el sistema lo soporte, con fallback a PIN."
+    contexto: |
+      crates/sw-gui/src/routes/login/+page.svelte fija hasBiometrics = false.
+      sw-systemauth::PolkitBiometrics existe y sw-agent ya inyecta Biometrics.
+    archivos:
+      - crates/sw-ipc/src/dto.rs
+      - crates/sw-ipc/src/lib.rs
+      - crates/sw-agent/src/handlers/session.rs
+      - crates/sw-agent/src/lib.rs
+      - crates/sw-gui/src-tauri/src/lib.rs
+      - crates/sw-gui/src/lib/api/agent.ts
+      - crates/sw-gui/src/routes/login/+page.svelte
+    pasos:
+      - "Exponer disponibilidad (has_biometrics) en AgentStatus o comando dedicado."
+      - "Añadir operación IPC/comando Tauri BiometricUnlock que invoque Biometrics::authenticate."
+      - "Activar el botón solo si hay biometría; manejar cancelación/fallo con fallback a PIN."
+      - "Tests con MockBiometrics y test de fallback."
+    verificacion:
+      - "cargo test -p sw-agent biometric -> verde"
+      - "pnpm --dir crates/sw-gui check && pnpm --dir crates/sw-gui test -> verde"
+    dod:
+      - "El botón solo aparece si hay biometría disponible."
+      - "Éxito desbloquea; cancelación/fallo no bloquea y ofrece PIN."
+      - "No se envía ningún secreto a la GUI."
+
+  - id: SW-068
+    titulo: "SSH: fingerprint MD5 y renombrar claves"
+    milestone: M7
+    prioridad: P2
+    estado: Pendiente
+    depende_de: []
+    objetivo: "Mostrar fingerprint MD5 junto al SHA256 y renombrar claves SSH desde la GUI."
+    contexto: |
+      SshKeySummary solo trae fingerprint (SHA256).
+      routes/ssh/+page.svelte muestra solo SHA256 y no existe operación de renombrado.
+      SW-064 está en estado Parcial: el remanente es MD5 + renombrar, que cubre esta HU.
+    archivos:
+      - crates/sw-ipc/src/dto.rs
+      - crates/sw-ipc/src/lib.rs
+      - crates/sw-agent/src/handlers/ssh.rs
+      - crates/sw-client/src/lib.rs
+      - crates/sw-gui/src-tauri/src/lib.rs
+      - crates/sw-gui/src/lib/api/agent.ts
+      - crates/sw-gui/src/routes/ssh/+page.svelte
+    pasos:
+      - "Añadir fingerprint_md5 a SshKeySummary y calcularlo en el agente con ssh-key."
+      - "Añadir Request::RenameSshKey { id, name } y su handler."
+      - "Exponer comando Tauri rename_ssh_key y método agent.renameSshKey."
+      - "UI: mostrar ambos fingerprints y diálogo de renombrado."
+      - "Tests: MD5 contra ssh-keygen -l -E md5 y test de rename."
+    verificacion:
+      - "cargo test -p sw-agent ssh -> verde"
+      - "ssh-keygen -l -E md5 sobre la clave de prueba coincide con fingerprint_md5"
+      - "pnpm --dir crates/sw-gui check && pnpm --dir crates/sw-gui test -> verde"
+    dod:
+      - "El MD5 coincide con OpenSSH."
+      - "Renombrar actualiza el vault y la lista."
+      - "Nunca se expone la clave privada."
+
+  - id: SW-069
+    titulo: "Cierre de M7: E2E y matriz de estados"
+    milestone: M7
+    prioridad: P1
+    estado: Pendiente
+    depende_de: [SW-065, SW-066, SW-067, SW-068]
+    objetivo: "Verificación E2E de M7 que cubra login, 2FA, desbloqueo, bóveda, SSH, settings y aprobación."
+    contexto: |
+      Playwright está configurado en crates/sw-gui (playwright.config.ts, e2e/).
+      El job gui de CI aún no ejecuta E2E; SW-065 dejó Playwright fuera de alcance.
+    archivos:
+      - crates/sw-gui/e2e/
+      - crates/sw-gui/playwright.config.ts
+      - .github/workflows/ci.yml
+      - docs/04-validacion.md
+    pasos:
+      - "Escribir escenarios: login feliz, 2FA TOTP/email, PIN incorrecto, agente desconectado, bóveda bloqueada, copia con autoborrado, SSH list/import/rename, settings y aprobación SSH."
+      - "Levantar Vaultwarden con docker-compose.yml en el job gui."
+      - "Aceptar el TLS interno de Caddy: ignoreHTTPSErrors en Playwright y --insecure en la CLI."
+      - "Añadir la matriz de estados de UI por ruta (loading/empty/error/disconnected/success)."
+      - "Registrar evidencia en docs/04-validacion.md."
+    verificacion:
+      - "docker compose up -d && pnpm --dir crates/sw-gui test:e2e -> verde"
+      - "Job gui de CI en verde con E2E"
+    dod:
+      - "Todos los flujos críticos cubiertos y verdes en el job gui."
+      - "Sin regresiones de accesibilidad ni CSP."
+
+  - id: PLAN-ART-01
+    titulo: Artefactos Linux on-demand (CLI + GUI)
+    milestone: Plan de cierre
+    prioridad: P2
+    estado: Pendiente
+    depende_de: []
+    objetivo: "Descargar el binario silverwarden y el paquete .deb de la GUI desde GitHub Actions sin compilar en local."
+    contexto: |
+      SW-095 (release completo) depende de macOS y Windows y llega tarde.
+      Este job es workflow_dispatch, solo Linux, y no bloquea el MVP ni los PRs.
+    archivos:
+      - .github/workflows/package.yml
+    pasos:
+      - "Añadir workflow_dispatch en Ubuntu 24.04 con Rust stable, Node/pnpm y dependencias de Tauri v2."
+      - "Compilar cargo build --release -p sw-cli y pnpm --dir crates/sw-gui tauri build --bundles deb."
+      - "Subir target/release/silverwarden y crates/sw-gui/src-tauri/target/release/bundle como artifacts."
+    verificacion:
+      - "Ejecutar el workflow manualmente y descargar ambos artifacts."
+      - "./target/release/silverwarden --version responde."
+    dod:
+      - "Un run manual produce artifacts descargables con el binario y el .deb."
+      - "No se ejecuta en cada PR (solo workflow_dispatch)."
+
+
+  - id: SW-070
+    titulo: "TOTP: generación de códigos y corrección del secreto en la GUI"
+    milestone: M8
+    prioridad: P1
+    estado: Pendiente
+    depende_de: [SW-062]
+    objetivo: "Mostrar el código TOTP de 6 dígitos y su cuenta atrás, nunca el secreto."
+    contexto: |
+      sw-bitwarden-api ya implementa complete_totp; el CLI soporta TOTP/email.
+      sw-vault/src/decrypt.rs descifra login.totp (secreto) y la GUI lo muestra como código: bug de seguridad/UX.
+    archivos:
+      - Cargo.toml
+      - crates/sw-vault/Cargo.toml
+      - crates/sw-vault/src/decrypt.rs
+      - crates/sw-ipc/src/dto.rs
+      - crates/sw-agent/src/handlers/vault.rs
+      - crates/sw-gui/src/routes/vault/+page.svelte
+      - crates/sw-cli/src/commands/totp.rs
+      - crates/sw-cli/src/main.rs
+    pasos:
+      - "Añadir totp-rs (o RFC 6238 con HMAC-SHA1) en sw-vault/sw-agent."
+      - "Calcular el código en el agente y exponer totp_code + totp_remaining_secs en LoginDetail; nunca el secreto."
+      - "UI: código, cuenta atrás y botón copiar; eliminar la exposición del secreto."
+      - "CLI: silverwarden totp <name>."
+      - "Tests: vectores RFC 6238, ventana de 30 s y secreto no serializado."
+    verificacion:
+      - "cargo test -p sw-vault totp -> verde"
+      - "cargo test -p sw-agent totp -> verde"
+      - "pnpm --dir crates/sw-gui check && pnpm --dir crates/sw-gui test -> verde"
+    dod:
+      - "El código cambia cada 30 s y coincide con una app autenticadora."
+      - "El secreto TOTP no se muestra ni se copia desde la GUI ni el CLI."
+
+  - id: SW-071
+    titulo: "Autotipo X11 (x11rb/XTest)"
+    milestone: M8
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-062]
+    objetivo: "Escribir usuario/contraseña en la ventana activa de X11 con confirmación y fallback."
+    contexto: "crates/sw-autotype/src/lib.rs solo define Autotyper y AutotypeError (11 líneas); no hay x11rb."
+    archivos:
+      - crates/sw-autotype/Cargo.toml
+      - crates/sw-autotype/src/lib.rs
+      - crates/sw-ipc/src/lib.rs
+      - crates/sw-agent/src/handlers/vault.rs
+      - crates/sw-cli/src/commands/
+    pasos:
+      - "Implementar X11Autotyper con x11rb/XTest: detectar ventana activa, escribir y restaurar foco."
+      - "Fallback a portapapeles si no hay X11."
+      - "Comando CLI/IPC autotype <login> con confirmación explícita."
+      - "Tests con Xvfb y test de fallback."
+    verificacion:
+      - "cargo test -p sw-autotype -> verde"
+      - "Xvfb :99 + test de autotipo -> verde"
+    dod:
+      - "Escribe en la ventana activa de X11."
+      - "No escribe en ventanas no autorizadas."
+      - "Fallback seguro y tests documentados."
+
+  - id: SW-072
+    titulo: "Autotipo Wayland vía libportal"
+    milestone: M8
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-071]
+    objetivo: "Autotipo en Wayland mediante el portal RemoteDesktop, con fallback."
+    contexto: "No hay dependencia ashpd/libportal ni implementación."
+    archivos:
+      - crates/sw-autotype/Cargo.toml
+      - crates/sw-autotype/src/lib.rs
+      - crates/sw-ipc/src/lib.rs
+      - crates/sw-cli/src/commands/
+    pasos:
+      - "Integrar ashpd RemoteDesktop/libportal: solicitar permiso, escribir texto y liberar la sesión."
+      - "Detectar Wayland y fallback a portapapeles."
+      - "Tests unitarios de la abstracción y prueba manual en GNOME/KDE Wayland."
+    verificacion:
+      - "cargo test -p sw-autotype -> verde"
+      - "Prueba manual GNOME/KDE Wayland documentada"
+    dod:
+      - "Funciona en GNOME/KDE Wayland con portal."
+      - "Permiso denegado -> fallback sin bloquear."
+      - "Limitaciones del portal documentadas."
+
+  - id: SW-080
+    titulo: Bridge native-messaging para biometría del navegador
+    milestone: M9
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-067]
+    objetivo: "Permitir que la extensión de Bitwarden pida biometría/aprobación a SilverWarden sin exponer secretos."
+    contexto: "crates/sw-browserbiometrics/src/lib.rs solo define BrowserBiometricsError."
+    archivos:
+      - crates/sw-browserbiometrics/Cargo.toml
+      - crates/sw-browserbiometrics/src/lib.rs
+      - crates/sw-browserbiometrics/src/bin/
+      - crates/sw-agent/src/lib.rs
+      - docs/
+    pasos:
+      - "Host nativo que hable native-messaging: JSON con longitud prefijada por stdio."
+      - "Manifiestos para Chrome/Chromium/Firefox/Brave con allowlist de IDs."
+      - "Puente al socket del agente; solo biometría/aprobación, nunca lectura de secretos."
+      - "Validar origen/ID y límite de tamaño."
+      - "Tests de framing, allowlist y errores; documentar el contrato."
+    verificacion:
+      - "cargo test -p sw-browserbiometrics -> verde"
+      - "Test de allowlist rechaza un ID no permitido"
+    dod:
+      - "La extensión obtiene respuesta de aprobación/biometría."
+      - "Un ID no permitido se rechaza."
+      - "No se filtran secretos."
+      - "Contrato documentado."
+
+  - id: SW-081
+    titulo: Instalación y detección de navegadores
+    milestone: M9
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-080]
+    objetivo: "Detectar e instalar/desinstalar el host nativo en los navegadores del sistema."
+    contexto: "No existe comando browser ni lógica de detección de manifiestos."
+    archivos:
+      - crates/sw-cli/src/main.rs
+      - crates/sw-cli/src/commands/browser.rs
+      - crates/sw-browserbiometrics/src/lib.rs
+    pasos:
+      - "Detectar Chrome/Chromium/Firefox/Brave y rutas de manifiestos por SO."
+      - "Comando silverwarden browser install/uninstall/status."
+      - "Copiar manifiesto y registrar host de forma idempotente."
+      - "Tests con TempDir, sin tocar el $HOME real."
+    verificacion:
+      - "cargo test -p sw-cli browser -> verde"
+      - "silverwarden browser status -> lista navegadores detectados"
+    dod:
+      - "Detecta navegadores instalados."
+      - "Instala/desinstala sin tocar configuraciones ajenas."
+      - "status informa qué navegadores tienen el host."
+
+  - id: SW-082
+    titulo: E2E con extensión Bitwarden en Chrome
+    milestone: M9
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-080, SW-081]
+    objetivo: "Validar el flujo completo con la extensión real de Bitwarden."
+    contexto: "No hay E2E de native messaging."
+    archivos:
+      - crates/sw-gui/e2e/
+      - docs/
+    pasos:
+      - "Cargar la extensión en Chrome (--load-extension)."
+      - "Flujo: login -> biometría -> aprobación."
+      - "Documentar el contrato observado y los límites."
+    verificacion:
+      - "E2E reproducible en CI o procedimiento manual documentado"
+    dod:
+      - "E2E reproducible o manual documentado."
+      - "Contrato de native messaging documentado."
+
+  - id: SW-090
+    titulo: "Soporte macOS: TouchID, sockets, notificaciones y .dmg"
+    milestone: M10
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-067]
+    objetivo: "Build funcional en macOS con TouchID, sockets, notificaciones y .dmg firmado."
+    contexto: |
+      sw-systemauth implementa solo Polkit (Linux); process.rs usa SO_PEERCRED.
+      sw-crypto mem.rs usa mlock/MADV_DONTDUMP solo en Linux; no hay CI macOS.
+    archivos:
+      - crates/sw-systemauth/src/biometrics.rs
+      - crates/sw-systemauth/src/process.rs
+      - crates/sw-crypto/src/mem.rs
+      - crates/sw-notify/src/lib.rs
+      - crates/sw-gui/src-tauri/tauri.conf.json
+      - .github/workflows/ci.yml
+    pasos:
+      - "Biometrics con LocalAuthentication (TouchID) y fallback a PIN."
+      - "CallingContext con LOCAL_PEERCRED/getpeereid."
+      - "Notificaciones (osascript o UNUserNotificationCenter)."
+      - "Tauri bundle .dmg, firma y notarización."
+      - "CI macos-latest para cargo test/clippy."
+    verificacion:
+      - "cargo test --workspace en macos-latest -> verde"
+      - "cargo clippy --workspace --all-targets -- -D warnings en macOS -> verde"
+      - ".dmg instalable y firmado"
+    dod:
+      - "cargo test y clippy verdes en macOS."
+      - "TouchID desbloquea; fallback funciona."
+      - ".dmg instalable y firmado."
+
+  - id: SW-091
+    titulo: "Soporte Windows: named pipes, Windows Hello y CI"
+    milestone: M10
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-080]
+    objetivo: "Build funcional en Windows con named pipes, Windows Hello y CI."
+    contexto: |
+      Todo el transporte es tokio::net::UnixStream/UnixListener (sw-agent, sw-client).
+      No hay cfg(target_os = "windows") en producción ni CI Windows.
+    archivos:
+      - crates/sw-ipc/src/lib.rs
+      - crates/sw-client/src/lib.rs
+      - crates/sw-agent/src/lib.rs
+      - crates/sw-systemauth/src/process.rs
+      - crates/sw-gui/src-tauri/
+      - .github/workflows/ci.yml
+    pasos:
+      - "Abstraer un Transport (Unix socket / named pipe) en sw-ipc/sw-client/sw-agent."
+      - "CallingContext con token de proceso / GetNamedPipeClientProcessId."
+      - "Windows Hello o fallback PIN."
+      - "Notificaciones y CI windows-latest."
+    verificacion:
+      - "cargo test --workspace en windows-latest -> verde"
+      - "Agente y CLI se comunican por named pipe en test de integración"
+    dod:
+      - "Agente y CLI se comunican por named pipe."
+      - "Tests verdes en Windows."
+      - "Sin regresión en Linux."
+
+  - id: SW-095
+    titulo: Proceso de release
+    milestone: M10
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-090, SW-091]
+    objetivo: "Publicar versiones reproducibles con artefactos, checksums y notas."
+    contexto: "Solo existe .github/workflows/ci.yml; no hay tags ni workflow de release."
+    archivos:
+      - .github/workflows/release.yml
+      - CHANGELOG.md
+    pasos:
+      - "Workflow release.yml con matriz Linux/macOS/Windows."
+      - "Tags vX.Y.Z, changelog y artefactos (deb/AppImage/rpm/.dmg/.msi) con checksums."
+      - "Firma y notas de release."
+    verificacion:
+      - "git tag vX.Y.Z && push -> release con artefactos y checksums"
+    dod:
+      - "Un tag genera artefactos y release en GitHub."
+      - "Checksums y notas presentes."
+      - "El binario descargado arranca en una máquina limpia."
+
+  - id: SW-092
+    titulo: Publicación en crates.io
+    milestone: M10
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-095]
+    objetivo: "Publicar las librerías del núcleo en crates.io con metadatos y dry-run."
+    contexto: |
+      Cargo.toml tiene metadata de workspace, pero faltan description, keywords, categories y readme por crate.
+      No hay publish = false en binarios/GUI ni tags.
+    archivos:
+      - Cargo.toml
+      - crates/*/Cargo.toml
+      - crates/*/README.md
+    pasos:
+      - "Completar metadatos por crate y publish = false en sw-cli, sw-gui, sw-agent (binario) y fuzz."
+      - "cargo publish --dry-run por crate en orden de dependencias."
+      - "Documentar política de versionado."
+    verificacion:
+      - "cargo publish --dry-run pasa para las libs publicables"
+    dod:
+      - "cargo publish --dry-run pasa para las libs publicables."
+      - "Los binarios no se publican."
+      - "README de cada crate con ejemplo mínimo."
+
+  - id: SW-093
+    titulo: Flatpak
+    milestone: M10
+    prioridad: P2
+    estado: Pendiente
+    depende_de: [SW-095]
+    objetivo: "Distribuir SilverWarden como Flatpak con permisos mínimos."
+    contexto: "No hay manifiesto Flatpak ni metainfo AppStream."
+    archivos:
+      - packaging/flatpak/
+      - packaging/flatpak/*.json
+      - packaging/flatpak/*.desktop
+      - packaging/flatpak/*.metainfo.xml
+    pasos:
+      - "Manifiesto Flatpak (runtime GNOME/KDE, cargo vendor, Tauri)."
+      - ".desktop, AppStream metainfo, iconos y permisos mínimos (socket, notificaciones, polkit)."
+      - "Build reproducible y prueba de instalación."
+    verificacion:
+      - "flatpak-builder --force-clean build-dir manifest.json -> bundle generado"
+      - "flatpak run <app> arranca y conecta al agente"
+    dod:
+      - "flatpak-builder genera el bundle."
+      - "La app arranca y conecta al agente."
+      - "Permisos documentados."
